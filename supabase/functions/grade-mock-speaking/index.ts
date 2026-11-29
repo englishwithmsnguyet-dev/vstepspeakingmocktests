@@ -1833,7 +1833,11 @@ async function gradeOnePartOfSubmission(
   const nowIso = new Date().toISOString();
   const prevRetry = existingReview?.retry_count || 0;
   const targetLevel = String(sub.target_level || "B1").toUpperCase() === "B2" ? "B2" : "B1";
-  const testTitle = sub.test_title || `VSTEP Speaking Mock Test ${String(sub.test_id).padStart(2, "0")}`;
+  const testTitle =
+    sub.test_title ||
+    (sub.test_id >= 101
+      ? `Full Mock Test ${String(sub.test_id - 100).padStart(2, "0")} · Speaking`
+      : `VSTEP Speaking Mock Test ${String(sub.test_id).padStart(2, "0")}`);
 
   const submittedMs = new Date(sub.submitted_at || sub.created_at || Date.now()).getTime();
   const baseMs = isNaN(submittedMs) ? Date.now() : submittedMs;
@@ -2204,7 +2208,7 @@ Deno.serve(async (req: Request) => {
       if (!studentName || studentName.length < 2) {
         return jsonResponse({ ok: false, error: "Thiếu họ tên học viên." }, 400);
       }
-      if (!Number.isFinite(testId) || testId < 1 || testId > 50) {
+      if (!Number.isFinite(testId) || testId < 1 || testId > 999) {
         return jsonResponse({ ok: false, error: "Mã đề thi (test_id) không hợp lệ." }, 400);
       }
 
@@ -2318,7 +2322,12 @@ Deno.serve(async (req: Request) => {
 
       const nowMs = Date.now();
       const nowIso = new Date(nowMs).toISOString();
-      const releaseAtIso = new Date(nowMs + RELEASE_DELAY_HOURS * 3600 * 1000).toISOString();
+      const requestedDelayHours = Number(body?.release_delay_hours);
+      const effectiveDelayHours =
+        Number.isFinite(requestedDelayHours) && requestedDelayHours >= 1 && requestedDelayHours <= 24
+          ? requestedDelayHours
+          : RELEASE_DELAY_HOURS;
+      const releaseAtIso = new Date(nowMs + effectiveDelayHours * 3600 * 1000).toISOString();
 
       const { error: updErr } = await admin
         .from("mock_speaking_submissions")

@@ -1208,6 +1208,7 @@
         student_name: id.name,
         class_code: id.classCode,
         target_level: uiState.targetLevel,
+        release_delay_hours: RELEASE_HOURS,
         audio_paths: uploadedPaths,
         durations
       });
@@ -1576,6 +1577,593 @@
     }, 60000);
   }
 
+  // ==========================================================================
+  // MODE C: REUSABLE API CHO CÁC PORTAL KHÁC (VD: VSTEP MOCK TESTS 4 KỸ NĂNG)
+  // ==========================================================================
+  function estimateWavDurationSec(blob) {
+    if (!blob || !(blob instanceof Blob)) return 0;
+    const mime = String(blob.type || "").toLowerCase();
+    if (mime.includes("wav") && blob.size > 44) {
+      return Math.max(1, Math.round((blob.size - 44) / 32000));
+    }
+    return 0;
+  }
+
+  function mountCustomTestPanel(hostEl, options) {
+    if (!hostEl) return null;
+    const opts = options || {};
+    const currentTestId = Number(opts.testId) || 101;
+    const testTitle = String(opts.testTitle || `Full Mock Test ${String(Math.max(1, currentTestId - 100)).padStart(2, "0")} · Speaking`).trim();
+    const releaseHours = Number(opts.releaseDelayHours) || RELEASE_HOURS;
+    const getIdFn = typeof opts.getStudentIdentity === "function" ? opts.getStudentIdentity : getStudentIdentity;
+    const getRecsFn = typeof opts.getRecordings === "function" ? opts.getRecordings : async () => ({ 1: null, 2: null, 3: null });
+    const getPromptsFn = typeof opts.getPrompts === "function" ? opts.getPrompts : () => ({ part1: "", part2: "", part3: "" });
+    const getDurationsFn = typeof opts.getDurations === "function" ? opts.getDurations : null;
+
+    const uiState = {
+      targetLevel: "B1",
+      submitting: false,
+      progressText: "",
+      errorMsg: "",
+      successMsg: "",
+      latestCloudItem: null,
+      recordings: { 1: null, 2: null, 3: null }
+    };
+
+    function renderPanel() {
+      if (!document.body.contains(hostEl)) return;
+      const has1 = Boolean(uiState.recordings[1] instanceof Blob && uiState.recordings[1].size >= 200);
+      const has2 = Boolean(uiState.recordings[2] instanceof Blob && uiState.recordings[2].size >= 200);
+      const has3 = Boolean(uiState.recordings[3] instanceof Blob && uiState.recordings[3].size >= 200);
+      const anyRec = has1 || has2 || has3;
+      const item = uiState.latestCloudItem;
+
+      let statusAreaHtml = "";
+      if (uiState.errorMsg) {
+        statusAreaHtml += `<div class="sg-alert error">⚠️ ${escapeHtml(uiState.errorMsg)}</div>`;
+      }
+      if (uiState.successMsg) {
+        statusAreaHtml += `<div class="sg-alert success">✅ ${escapeHtml(uiState.successMsg)}</div>`;
+      }
+
+      if (item) {
+        if (item.teacher_feedback || item.teacher_score) {
+          statusAreaHtml += `
+            <div class="sg-alert success">
+              <div><strong>👨‍🏫 Nhận xét từ Giáo viên${item.teacher_score ? ` · ${escapeHtml(item.teacher_score)}` : ""}:</strong></div>
+              ${item.teacher_feedback ? `<div style="margin-top:4px;white-space:pre-line;">${escapeHtml(item.teacher_feedback)}</div>` : ""}
+            </div>
+          `;
+        }
+
+        if (item.state === "ready" && item.review_json) {
+          statusAreaHtml += `
+            <div class="sg-alert success" style="display:flex;justify-content:space-between;flex-wrap:wrap;gap:6px;">
+              <span>✅ Bài chấm &amp; sửa Speaking chi tiết (Part 1–3) đã sẵn sàng</span>
+              <span>Trả lúc ${escapeHtml(formatDateTime(item.release_at))}</span>
+            </div>
+            ${renderMockReviewHtml(item.review_json, {
+              targetLevel: item.target_level || uiState.targetLevel,
+              isTeacherView: false
+            })}
+          `;
+        } else if (item.state === "waiting") {
+          const remain = formatRemainingTime(item.release_at);
+          statusAreaHtml += `
+            <div class="sg-alert info">
+              ⏳ Bạn đã nộp bài lúc <strong>${escapeHtml(formatDateTime(item.submitted_at))}</strong>.
+              Dự kiến trả bài sửa chi tiết (Part 1–3) lúc <strong>${escapeHtml(formatDateTime(item.release_at))}</strong>${remain ? ` (còn ${escapeHtml(remain)})` : ""}.
+              Bạn có thể quay lại website và bấm vào chuông <strong>🔔 Bài sửa Speaking</strong> ở góc dưới phải để xem kết quả sau ${releaseHours} tiếng nhé!
+            </div>
+          `;
+        } else if (item.state === "no_audio") {
+          statusAreaHtml += `
+            <div class="sg-alert error">
+              ⚠️ Bài nộp gần nhất chưa có dữ liệu âm thanh hợp lệ. Hãy kiểm tra Micro và thu âm lại nhé.
+            </div>
+          `;
+        }
+      }
+
+      hostEl.innerHTML = `
+        <div class="sg-box" style="margin-top:16px;">
+          <div class="sg-box-head">
+            <div>
+              <span class="sg-eyebrow">TRỢ LÝ MISS NGUYỆT · CHẤM SPEAKING PART 1–3</span>
+              <h3 class="sg-title">Gửi bài ghi âm cho Trợ lý Miss Nguyệt sửa chi tiết</h3>
+              <p class="sg-sub">
+                Trợ lý Miss Nguyệt sẽ nghe trực tiếp 3 file ghi âm của bạn (Phát âm, Ngữ điệu, Ngữ pháp, Lỗi Vietlish &amp; Mở rộng ý) và gửi bài sửa chi tiết sau <strong>${releaseHours} tiếng</strong>.
+              </p>
+            </div>
+          </div>
+
+          <div class="sg-parts-status">
+            <span class="sg-part-chip ${has1 ? "ready" : "missing"}">${has1 ? "✓" : "✕"} Part 1 · Social Interaction</span>
+            <span class="sg-part-chip ${has2 ? "ready" : "missing"}">${has2 ? "✓" : "✕"} Part 2 · Solution Discussion</span>
+            <span class="sg-part-chip ${has3 ? "ready" : "missing"}">${has3 ? "✓" : "✕"} Part 3 · Topic Development</span>
+          </div>
+
+          <div class="sg-submit-controls">
+            <div class="sg-level-group">
+              <span class="sg-level-label">Mục tiêu chấm:</span>
+              <button type="button" class="sg-level-btn ${uiState.targetLevel === "B1" ? "active" : ""}" data-sg-level="B1">Level B1</button>
+              <button type="button" class="sg-level-btn ${uiState.targetLevel === "B2" ? "active" : ""}" data-sg-level="B2">Level B2</button>
+            </div>
+
+            <button
+              type="button"
+              class="sg-submit-btn"
+              data-sg-action="submit-custom"
+              ${uiState.submitting || !anyRec ? "disabled" : ""}
+            >
+              ${
+                uiState.submitting
+                  ? `⏳ ${escapeHtml(uiState.progressText || "Đang tải bài nộp...")}`
+                  : `📤 Nộp bài Speaking (${escapeHtml(testTitle.replace(/\s*·\s*Speaking$/i, ""))}) để chấm điểm →`
+              }
+            </button>
+          </div>
+
+          ${!anyRec ? `<div class="sg-alert info">Chưa tìm thấy file ghi âm Speaking cho bài thi này. Hãy hoàn thành phần thi Nói để hệ thống tự lưu bản thu âm rồi bấm nộp nhé.</div>` : ""}
+          ${statusAreaHtml}
+        </div>
+      `;
+
+      hostEl.querySelectorAll("[data-sg-level]").forEach(btn => {
+        btn.onclick = () => {
+          uiState.targetLevel = btn.getAttribute("data-sg-level") || "B1";
+          renderPanel();
+        };
+      });
+
+      const submitBtn = hostEl.querySelector('[data-sg-action="submit-custom"]');
+      if (submitBtn) {
+        submitBtn.onclick = handleSubmit;
+      }
+    }
+
+    async function refreshCloudStatus() {
+      if (!isConfigured()) return;
+      const id = getIdFn() || {};
+      const name = String(id.name || "").trim();
+      const classCode = String(id.classCode || "").trim().toUpperCase();
+      if (!name) return;
+      const res = await callEdgeFunction({
+        action: "list_student_reviews",
+        student_name: name,
+        class_code: classCode,
+        test_id: currentTestId
+      });
+      if (res.ok && Array.isArray(res.items) && res.items.length > 0) {
+        uiState.latestCloudItem = res.items[0];
+        if (uiState.latestCloudItem.state === "ready" && !uiState.latestCloudItem.student_seen_at) {
+          callEdgeFunction({
+            action: "mark_seen",
+            submission_id: uiState.latestCloudItem.submission_id,
+            student_name: name,
+            class_code: classCode
+          });
+        }
+        renderPanel();
+      }
+    }
+
+    async function handleSubmit() {
+      if (uiState.submitting) return;
+      const id = getIdFn() || {};
+      const name = String(id.name || "").trim();
+      const classCode = String(id.classCode || "").trim().toUpperCase();
+      if (!name || name.length < 2) {
+        uiState.errorMsg = "Không xác định được họ tên học viên. Vui lòng đăng nhập lại trước khi nộp bài.";
+        renderPanel();
+        return;
+      }
+
+      uiState.recordings = (await getRecsFn()) || { 1: null, 2: null, 3: null };
+      const presentParts = [1, 2, 3].filter(n => uiState.recordings[n] instanceof Blob && uiState.recordings[n].size >= 200);
+      if (presentParts.length === 0) {
+        uiState.errorMsg = "Chưa có file ghi âm hợp lệ (Part 1, 2 hoặc 3) để nộp bài.";
+        renderPanel();
+        return;
+      }
+
+      uiState.submitting = true;
+      uiState.errorMsg = "";
+      uiState.successMsg = "";
+      uiState.progressText = "Đang khởi tạo phiên nộp bài...";
+      renderPanel();
+
+      const preparedBlobs = {};
+      const partsMeta = {};
+      const durations = { 1: 0, 2: 0, 3: 0 };
+      const externalDurations = getDurationsFn ? (await getDurationsFn()) || {} : {};
+
+      for (const n of presentParts) {
+        uiState.progressText = `Đang chuẩn hoá âm thanh Part ${n}...`;
+        renderPanel();
+        const cleanBlob = await convertBlobToCleanWav16k(uiState.recordings[n]);
+        preparedBlobs[n] = cleanBlob;
+        partsMeta[String(n)] = {
+          present: true,
+          mimeType: (cleanBlob.type || "audio/wav").split(";")[0].trim()
+        };
+        durations[n] = Number(externalDurations[n]) || estimateWavDurationSec(cleanBlob);
+      }
+
+      const createRes = await callEdgeFunction({
+        action: "create_upload_urls",
+        student_name: name,
+        class_code: classCode,
+        test_id: currentTestId,
+        test_title: testTitle,
+        target_level: uiState.targetLevel,
+        parts: partsMeta,
+        prompts: getPromptsFn() || { part1: "", part2: "", part3: "" }
+      });
+
+      if (!createRes.ok) {
+        uiState.submitting = false;
+        uiState.errorMsg = createRes.error || "Không tạo được phiên tải âm thanh.";
+        renderPanel();
+        return;
+      }
+
+      const submissionId = createRes.submission_id;
+      const uploads = createRes.uploads || {};
+      const uploadedPaths = {};
+
+      for (let i = 0; i < presentParts.length; i++) {
+        const pNum = presentParts[i];
+        const info = uploads[String(pNum)];
+        const blob = preparedBlobs[pNum] || uiState.recordings[pNum];
+        if (!info || !info.signedUrl) continue;
+
+        uiState.progressText = `Đang tải file ghi âm Part ${pNum} (${i + 1}/${presentParts.length})...`;
+        renderPanel();
+
+        try {
+          const cleanMime = (blob.type || "audio/wav").split(";")[0].trim() || "audio/wav";
+          const putRes = await fetch(info.signedUrl, {
+            method: "PUT",
+            headers: {
+              "Content-Type": cleanMime,
+              "x-upsert": "true"
+            },
+            body: blob
+          });
+          if (!putRes.ok) {
+            throw new Error(`Upload Part ${pNum} thất bại (HTTP ${putRes.status})`);
+          }
+          uploadedPaths[String(pNum)] = info.path;
+        } catch (upErr) {
+          uiState.submitting = false;
+          uiState.errorMsg = upErr && upErr.message ? upErr.message : `Lỗi tải file ghi âm Part ${pNum}.`;
+          renderPanel();
+          return;
+        }
+      }
+
+      uiState.progressText = "Đang gửi bài cho Trợ lý Miss Nguyệt...";
+      renderPanel();
+
+      const submitRes = await callEdgeFunction({
+        action: "submit_and_grade",
+        submission_id: submissionId,
+        student_name: name,
+        class_code: classCode,
+        target_level: uiState.targetLevel,
+        release_delay_hours: releaseHours,
+        audio_paths: uploadedPaths,
+        durations
+      });
+
+      uiState.submitting = false;
+      if (!submitRes.ok) {
+        uiState.errorMsg = submitRes.error || "Không xác nhận được bài nộp.";
+        renderPanel();
+        return;
+      }
+
+      uiState.successMsg = `Đã nộp bài Speaking thành công! Kết quả bài sửa dự kiến có sau ${releaseHours} tiếng (lúc ${formatDateTime(submitRes.release_at)}).`;
+      uiState.latestCloudItem = {
+        submission_id: submissionId,
+        test_id: currentTestId,
+        test_title: testTitle,
+        target_level: uiState.targetLevel,
+        submitted_at: submitRes.submitted_at,
+        release_at: submitRes.release_at,
+        state: "waiting",
+        review_json: null
+      };
+      renderPanel();
+
+      if (typeof opts.onSubmitted === "function") {
+        try {
+          opts.onSubmitted(uiState.latestCloudItem);
+        } catch (e) {}
+      }
+
+      // Chấm ngầm lần lượt từng Part
+      (async () => {
+        for (const pNum of [1, 2, 3]) {
+          await callEdgeFunction({
+            action: "grade_student_part",
+            submission_id: submissionId,
+            student_name: name,
+            class_code: classCode,
+            part_num: pNum
+          }).catch(() => {});
+        }
+      })();
+    }
+
+    async function syncNow() {
+      uiState.recordings = (await getRecsFn()) || { 1: null, 2: null, 3: null };
+      renderPanel();
+      await refreshCloudStatus();
+    }
+
+    syncNow();
+    return { syncNow, refreshCloudStatus };
+  }
+
+  function mountFloatingBell(options) {
+    if (document.getElementById("sg-floating-bar")) return null;
+    const opts = options || {};
+    const releaseHours = Number(opts.releaseDelayHours) || RELEASE_HOURS;
+    const teacherUrl = String(opts.teacherPageUrl || CFG.teacherPageUrl || "teacher-grading.html");
+    const getIdFn = typeof opts.getStudentIdentity === "function" ? opts.getStudentIdentity : getStudentIdentity;
+    const isTeacherFn = typeof opts.isTeacher === "function" ? opts.isTeacher : isCurrentUserTeacherInWeb;
+    const shouldShowFn = typeof opts.shouldShow === "function" ? opts.shouldShow : () => true;
+
+    const bellState = {
+      items: [],
+      notifOpen: false,
+      modalItem: null,
+      loading: false
+    };
+
+    const floatingBar = document.createElement("div");
+    floatingBar.className = "sg-floating-bar";
+    floatingBar.id = "sg-floating-bar";
+    document.body.appendChild(floatingBar);
+
+    const dropdownWrap = document.createElement("div");
+    dropdownWrap.id = "sg-notif-dropdown-root";
+    document.body.appendChild(dropdownWrap);
+
+    const modalRoot = document.createElement("div");
+    modalRoot.id = "sg-modal-root";
+    document.body.appendChild(modalRoot);
+
+    function openReviewModal(item) {
+      bellState.modalItem = item;
+      bellState.notifOpen = false;
+      if (item && item.state === "ready" && !item.student_seen_at) {
+        item.student_seen_at = new Date().toISOString();
+        const id = getIdFn() || {};
+        callEdgeFunction({
+          action: "mark_seen",
+          submission_id: item.submission_id,
+          student_name: String(id.name || "").trim(),
+          class_code: String(id.classCode || "").trim().toUpperCase()
+        });
+      }
+      renderWidgets();
+    }
+
+    function renderWidgets() {
+      const visible = Boolean(shouldShowFn());
+      floatingBar.style.display = visible ? "flex" : "none";
+      if (!visible) {
+        if (bellState.notifOpen) {
+          bellState.notifOpen = false;
+          dropdownWrap.innerHTML = "";
+        }
+        return;
+      }
+
+      const id = getIdFn() || {};
+      const name = String(id.name || "").trim();
+      const showTeacherLink = Boolean(isTeacherFn());
+      const readyItems = bellState.items.filter(it => it.state === "ready" && it.review_json);
+      const unreadCount = readyItems.filter(it => !it.student_seen_at).length;
+
+      floatingBar.innerHTML = `
+        ${
+          showTeacherLink
+            ? `<a href="${escapeHtml(teacherUrl)}" target="_blank" rel="noopener noreferrer" class="sg-pill-btn teacher" title="Mở trang chấm & quản lý bài nói học viên">👨‍🏫 Chấm Speaking</a>`
+            : ""
+        }
+        ${
+          name
+            ? `<button type="button" class="sg-pill-btn" id="sg-btn-notif-bell" title="Xem bài sửa Speaking từ Trợ lý Miss Nguyệt">
+                <span>🔔 Bài sửa Speaking</span>
+                ${unreadCount > 0 ? `<span class="sg-bell-badge">${unreadCount > 9 ? "9+" : unreadCount}</span>` : ""}
+              </button>`
+            : ""
+        }
+      `;
+
+      const bellBtn = document.getElementById("sg-btn-notif-bell");
+      if (bellBtn) {
+        bellBtn.onclick = e => {
+          e.stopPropagation();
+          bellState.notifOpen = !bellState.notifOpen;
+          renderWidgets();
+          if (bellState.notifOpen) refreshReviews();
+        };
+      }
+
+      if (bellState.notifOpen) {
+        const listHtml =
+          bellState.items.length === 0
+            ? `<div style="padding:18px 12px;text-align:center;font-size:13px;color:#71717a;">Chưa có bài nộp Speaking nào. Sau khi thi xong, vào mục <strong>SPEAKING</strong> bấm <strong>Nộp bài Speaking để chấm điểm</strong> để nhận bài sửa sau ${releaseHours} tiếng nhé!</div>`
+            : bellState.items
+                .map(it => {
+                  const isReady = it.state === "ready" && it.review_json;
+                  const isUnread = isReady && !it.student_seen_at;
+                  const tOv = isReady && it.review_json.teacher_override ? it.review_json.teacher_override : null;
+                  const band = isReady ? (tOv && tOv.approved_band) || it.review_json.estimated_band || "" : "";
+                  const remain = it.state === "waiting" ? formatRemainingTime(it.release_at) : "";
+                  return `
+                    <button type="button" class="sg-notif-item ${isUnread ? "unread" : ""}" data-sg-open-sub="${escapeHtml(it.submission_id)}">
+                      <div style="display:flex;justify-content:space-between;align-items:center;gap:6px;margin-bottom:4px;">
+                        ${
+                          isReady
+                            ? `<span class="sg-status-pill ${isUnread ? "unread" : "ready"}">${isUnread ? "Mới · Đã có bài sửa" : "✓ Đã trả bài sửa"}</span>`
+                            : it.state === "no_audio"
+                              ? `<span class="sg-status-pill error">Thiếu audio</span>`
+                              : `<span class="sg-status-pill waiting">⏳ Chờ trả ${remain ? `(${escapeHtml(remain)})` : ""}</span>`
+                        }
+                        <span style="font-size:11.5px;color:#71717a;">${escapeHtml(formatDateTime(it.submitted_at))}</span>
+                      </div>
+                      <div style="font-size:13.5px;font-weight:800;color:#18181b;">${escapeHtml(it.test_title)}</div>
+                      <div style="font-size:12px;color:#52525b;margin-top:2px;">
+                        Level ${escapeHtml(it.target_level)}${band ? ` · Đánh giá: <strong>${escapeHtml(band)}</strong>` : ""}${isReady ? " · Bấm xem chi tiết →" : ""}
+                      </div>
+                    </button>
+                  `;
+                })
+                .join("");
+
+        dropdownWrap.innerHTML = `
+          <div class="sg-notif-dropdown" id="sg-notif-dropdown">
+            <div class="sg-notif-head">
+              <span>🔔 Bài sửa Speaking · Miss Nguyệt</span>
+              <span style="font-size:11.5px;color:#71717a;">Trả sau ${releaseHours} tiếng</span>
+            </div>
+            <div class="sg-notif-list">${listHtml}</div>
+          </div>
+        `;
+
+        dropdownWrap.querySelectorAll("[data-sg-open-sub]").forEach(btn => {
+          btn.onclick = () => {
+            const sid = btn.getAttribute("data-sg-open-sub");
+            const found = bellState.items.find(x => x.submission_id === sid);
+            if (found && found.state === "ready" && found.review_json) {
+              openReviewModal(found);
+            }
+          };
+        });
+      } else {
+        dropdownWrap.innerHTML = "";
+      }
+
+      if (bellState.modalItem && bellState.modalItem.review_json) {
+        const it = bellState.modalItem;
+        modalRoot.innerHTML = `
+          <div class="sg-modal-backdrop" id="sg-modal-backdrop">
+            <div class="sg-modal-panel">
+              <div class="sg-modal-header">
+                <div>
+                  <div style="font-size:16px;font-weight:900;color:#18181b;">📝 Trợ lý Miss Nguyệt sửa bài · ${escapeHtml(it.test_title)}</div>
+                  <div style="font-size:12.5px;color:#52525b;">Nộp lúc ${escapeHtml(formatDateTime(it.submitted_at))} · Trả lúc ${escapeHtml(formatDateTime(it.release_at))}</div>
+                </div>
+                <button type="button" class="sg-modal-close" id="sg-btn-close-modal">✕</button>
+              </div>
+              <div class="sg-modal-body">
+                ${
+                  it.teacher_feedback || it.teacher_score
+                    ? `<div class="sg-alert success" style="margin-top:0;margin-bottom:12px;">
+                        <strong>👨‍🏫 Nhận xét thêm của Giáo viên${it.teacher_score ? ` · ${escapeHtml(it.teacher_score)}` : ""}:</strong>
+                        ${it.teacher_feedback ? `<div style="margin-top:4px;white-space:pre-line;">${escapeHtml(it.teacher_feedback)}</div>` : ""}
+                      </div>`
+                    : ""
+                }
+                ${renderMockReviewHtml(it.review_json, {
+                  targetLevel: it.target_level,
+                  isTeacherView: false
+                })}
+              </div>
+            </div>
+          </div>
+        `;
+        const closeFn = () => {
+          stopActiveTts();
+          bellState.modalItem = null;
+          renderWidgets();
+        };
+        const bd = document.getElementById("sg-modal-backdrop");
+        const cb = document.getElementById("sg-btn-close-modal");
+        if (bd) bd.onclick = e => { if (e.target === bd) closeFn(); };
+        if (cb) cb.onclick = closeFn;
+      } else {
+        modalRoot.innerHTML = "";
+      }
+    }
+
+    async function refreshReviews() {
+      if (!isConfigured() || bellState.loading) return;
+      const id = getIdFn() || {};
+      const name = String(id.name || "").trim();
+      const classCode = String(id.classCode || "").trim().toUpperCase();
+      if (!name || name.length < 2) return;
+      bellState.loading = true;
+      try {
+        const res = await callEdgeFunction({
+          action: "list_student_reviews",
+          student_name: name,
+          class_code: classCode
+        });
+        if (res.ok && Array.isArray(res.items)) {
+          bellState.items = res.items;
+          renderWidgets();
+        }
+      } finally {
+        bellState.loading = false;
+      }
+    }
+
+    document.addEventListener("click", e => {
+      if (
+        bellState.notifOpen &&
+        !e.target.closest("#sg-notif-dropdown") &&
+        !e.target.closest("#sg-btn-notif-bell")
+      ) {
+        bellState.notifOpen = false;
+        renderWidgets();
+      }
+    });
+
+    document.addEventListener("keydown", e => {
+      if (e.key === "Escape" && (bellState.notifOpen || bellState.modalItem)) {
+        bellState.notifOpen = false;
+        bellState.modalItem = null;
+        renderWidgets();
+      }
+    });
+
+    window.addEventListener("focus", () => refreshReviews());
+
+    let lastIdentityKey = "";
+    setInterval(() => {
+      const id = getIdFn() || {};
+      const key = `${String(id.name || "").trim()}__${String(id.classCode || "").trim().toUpperCase()}`;
+      if (id.name && key !== lastIdentityKey) {
+        lastIdentityKey = key;
+        renderWidgets();
+        refreshReviews();
+      } else {
+        renderWidgets();
+      }
+    }, 2000);
+
+    setInterval(() => {
+      if (document.visibilityState === "visible") {
+        refreshReviews();
+      }
+    }, 60000);
+
+    renderWidgets();
+    refreshReviews();
+
+    return {
+      refresh: refreshReviews,
+      updateVisibility: renderWidgets
+    };
+  }
+
   window.VstepSpeakingGrader = {
     escapeHtml,
     formatDateTime,
@@ -1584,6 +2172,8 @@
     convertBlobToCleanWav16k,
     callEdgeFunction,
     renderMockReviewHtml,
+    mountCustomTestPanel,
+    mountFloatingBell,
     isConfigured,
     getBaseUrl,
     getAnonKey

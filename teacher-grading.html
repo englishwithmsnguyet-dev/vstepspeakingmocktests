@@ -361,7 +361,11 @@
             studentName: s.student_name || "Học viên",
             classCode: s.class_code || "",
             testId: Number(s.test_id) || 1,
-            testTitle: s.test_title || `Speaking Mock Test ${String(s.test_id || 1).padStart(2, "0")}`,
+            testTitle:
+              s.test_title ||
+              (Number(s.test_id) >= 101
+                ? `Full Mock Test ${String(Number(s.test_id) - 100).padStart(2, "0")} · Speaking`
+                : `Speaking Mock Test ${String(s.test_id || 1).padStart(2, "0")}`),
             targetLevel: String(s.target_level || "B1").toUpperCase(),
             status: s.status || "",
             submittedAt: s.submitted_at || s.created_at || "",
@@ -1351,7 +1355,7 @@
                 </select>
                 <select id="tg-sel-test" class="tg-input">
                   <option value="all">Tất cả đề thi</option>
-                  ${allTests.map(t => `<option value="${t}" ${state.filterTest === String(t) ? "selected" : ""}>Test ${String(t).padStart(2, "0")}</option>`).join("")}
+                  ${allTests.map(t => `<option value="${t}" ${state.filterTest === String(t) ? "selected" : ""}>${Number(t) >= 101 ? `Full Mock ${String(Number(t) - 100).padStart(2, "0")} (4 kỹ năng)` : `Speaking Test ${String(t).padStart(2, "0")}`}</option>`).join("")}
                 </select>
                 <select id="tg-sel-level" class="tg-input">
                   <option value="all" ${state.filterLevel === "all" ? "selected" : ""}>Mọi mục tiêu</option>
@@ -1364,7 +1368,7 @@
                   <option value="approved" ${state.filterStatus === "approved" ? "selected" : ""}>GV đã đồng ý bài AI</option>
                   <option value="rejected" ${state.filterStatus === "rejected" ? "selected" : ""}>GV không đồng ý bài AI</option>
                   <option value="manual" ${state.filterStatus === "manual" ? "selected" : ""}>GV đã tự chấm</option>
-                  <option value="waiting_release" ${state.filterStatus === "waiting_release" ? "selected" : ""}>Đã chấm · Chờ trả 8h</option>
+                  <option value="waiting_release" ${state.filterStatus === "waiting_release" ? "selected" : ""}>Đã chấm · Chờ hẹn trả</option>
                   <option value="unread" ${state.filterStatus === "unread" ? "selected" : ""}>Đã trả · HV chưa đọc</option>
                   <option value="ungraded" ${state.filterStatus === "ungraded" ? "selected" : ""}>Chưa có bài sửa</option>
                   <option value="ready" ${state.filterStatus === "ready" ? "selected" : ""}>Đã có bài sửa</option>

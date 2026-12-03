@@ -2550,6 +2550,8 @@ textarea {
     font-size: var(--fs-ui) !important;
     line-height: 1.95 !important;
     padding: 11px 16px 11px 40px !important;
+    text-align: justify !important;
+    text-justify: inter-word !important;
 }
 .framework-box ul li strong {
     font-size: var(--fs-sm) !important;

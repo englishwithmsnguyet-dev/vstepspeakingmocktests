@@ -1536,11 +1536,15 @@ async function callGeminiAudioGradeWithSingleKey(params: {
 
     const estDurationSec = Math.max(
       Number(params.durationSec || 0),
-      uploaded && uploaded.mimeType.includes("wav") ? Math.round(uploaded.sizeBytes / 32000) : 0
+      uploaded && uploaded.mimeType.includes("wav")
+        ? Math.round(uploaded.sizeBytes / 32000)
+        : uploaded && (uploaded.mimeType.includes("mp3") || uploaded.mimeType.includes("mpeg"))
+          ? Math.round(uploaded.sizeBytes / 4000)
+          : 0
     );
     const isSuspiciouslySparse = (wc: number) => {
-      if (estDurationSec >= 45 && wc < 25) return true;
-      if (uploaded && uploaded.sizeBytes > 250000 && wc < 18) return true;
+      if (estDurationSec >= 45 && wc < 28) return true;
+      if (uploaded && uploaded.sizeBytes > 250000 && wc < 22) return true;
       return false;
     };
 
@@ -1566,29 +1570,7 @@ async function callGeminiAudioGradeWithSingleKey(params: {
       }
     }
 
-    // ƯU TIÊN 2: DEEPGRAM NOVA-3 (NẾU ĐÃ CẤU HÌNH DEEPGRAM_API_KEY)
-    // Chạy trước Gemini Step 1 -> không tốn lượt Gemini Free Tier & chuyên lọc tiếng ồn phòng học!
-    if (!isTranscriptLocked && params.deepgramApiKeys && params.deepgramApiKeys.length > 0 && params.signedAudioUrl) {
-      const dgRes = await transcribeWithDeepgramNova3({
-        deepgramApiKeys: params.deepgramApiKeys,
-        signedAudioUrl: params.signedAudioUrl,
-        promptText: params.promptText
-      });
-      if (dgRes.ok && !dgRes.isSilent && countRealWords(dgRes.transcript) >= 2) {
-        const dgCheck = checkTranscriptMeaningful(dgRes.transcript);
-        if (!dgCheck.unintelligible) {
-          step1Model = dgRes.modelUsed;
-          transcriptCheck = dgCheck;
-          isTranscriptLocked = true;
-        }
-      } else if (!dgRes.ok) {
-        dgDiagErr = dgRes.error;
-      } else {
-        dgDiagErr = "DG trả về im lặng/ít chữ";
-      }
-    }
-
-    // ƯU TIÊN 3: GEMINI 2.5 PRO / 2.5 FLASH MULTIMODAL NGHE TRỰC TIẾP FILE AUDIO + ĐỀ THI VSTEP
+    // ƯU TIÊN 2: GEMINI 2.5 PRO / 2.5 FLASH MULTIMODAL NGHE TRỰC TIẾP (CHUẨN NHẤT VỚI PHÒNG ỒN & GIỌNG VIỆT)
     if (!isTranscriptLocked && uploaded) {
       const proTranscribePrompt =
         "You are a world-class verbatim English speech-to-text transcriber specialized in Vietnamese students taking VSTEP Speaking exams in noisy/reverberant classrooms.\n\n" +
@@ -1662,30 +1644,61 @@ async function callGeminiAudioGradeWithSingleKey(params: {
       }
     }
 
-    // ƯU TIÊN 4 (DỰ PHÒNG CUỐI): Groq Whisper + Gemini lite
-    if (!isTranscriptLocked && transcriptCheck.unintelligible && uploaded) {
-      let whisperDraft = "";
-      let whisperClean = "";
-      let whisperModel = "";
-      if (params.groqApiKeys && params.groqApiKeys.length > 0) {
-        const groqRes = await transcribeWithGroqWhisper({
-          groqApiKeys: params.groqApiKeys,
-          signedAudioUrl: params.signedAudioUrl
-        });
-        if (groqRes.ok && !groqRes.isSilent) {
-          whisperDraft = (groqRes.timestampedDraft || groqRes.transcript).trim();
-          whisperClean = groqRes.transcript.trim();
-          whisperModel = groqRes.modelUsed;
+    // ƯU TIÊN 3: GROQ WHISPER LARGE V3 (MIỄN PHÍ — NGHE GIỌNG NHỎ & PHÒNG ỒN RẤT TỐT)
+    if (!isTranscriptLocked && params.groqApiKeys && params.groqApiKeys.length > 0 && params.signedAudioUrl) {
+      const groqRes = await transcribeWithGroqWhisper({
+        groqApiKeys: params.groqApiKeys,
+        signedAudioUrl: params.signedAudioUrl
+      });
+      if (groqRes.ok && !groqRes.isSilent && countRealWords(groqRes.transcript) >= 2) {
+        const gCheck = checkTranscriptMeaningful(groqRes.transcript);
+        if (!gCheck.unintelligible && !isRepetitionLoopHallucination(gCheck.cleaned)) {
+          step1Model = groqRes.modelUsed || "groq:whisper-large-v3";
+          transcriptCheck = gCheck;
+          if (!isSuspiciouslySparse(gCheck.wordCount)) {
+            isTranscriptLocked = true;
+          }
         }
       }
+    }
 
-      const whisperSection = whisperDraft
-        ? `ROUGH WHISPER ACOUSTIC DRAFT (verify against audio and delete any hallucinations):\n"""\n${whisperDraft.slice(0, 2600)}\n"""\n\n`
-        : "";
+    // ƯU TIÊN 4: DEEPGRAM NOVA-3 (CHỈ KHOÁ KHI ĐỦ CHỮ — KHÔNG KHOÁ NẾU BỎ SÓT QUÁ NHIỀU TRÊN FILE DÀI)
+    if (!isTranscriptLocked && params.deepgramApiKeys && params.deepgramApiKeys.length > 0 && params.signedAudioUrl) {
+      const dgRes = await transcribeWithDeepgramNova3({
+        deepgramApiKeys: params.deepgramApiKeys,
+        signedAudioUrl: params.signedAudioUrl,
+        promptText: params.promptText
+      });
+      if (dgRes.ok && !dgRes.isSilent && countRealWords(dgRes.transcript) >= 2) {
+        const dgCheck = checkTranscriptMeaningful(dgRes.transcript);
+        if (!dgCheck.unintelligible) {
+          if (dgCheck.wordCount > transcriptCheck.wordCount) {
+            step1Model = dgRes.modelUsed;
+            transcriptCheck = dgCheck;
+          }
+          if (!isSuspiciouslySparse(dgCheck.wordCount)) {
+            isTranscriptLocked = true;
+          } else {
+            dgDiagErr = `DG chỉ nghe được ${dgCheck.wordCount} từ/${estDurationSec}s (giọng nhỏ/vang phòng)`;
+          }
+        }
+      } else if (!dgRes.ok) {
+        dgDiagErr = dgRes.error;
+      } else {
+        dgDiagErr = "DG trả về im lặng/ít chữ";
+      }
+    }
+
+    // ƯU TIÊN 5 (DỰ PHÒNG CUỐI): Gemini fallback (chỉ chạy nếu bản hiện tại rỗng hoặc quá thưa chữ trên file dài)
+    if (!isTranscriptLocked && (transcriptCheck.unintelligible || isSuspiciouslySparse(transcriptCheck.wordCount)) && uploaded) {
+      const anchorSection =
+        !transcriptCheck.unintelligible && transcriptCheck.cleaned
+          ? `PARTIAL ANCHOR WORDS DETECTED BY ASR (use as clues, listen carefully to fill in ALL missing parts from 0:00 to the end):\n"""\n${transcriptCheck.cleaned.slice(0, 1500)}\n"""\n\n`
+          : "";
       const fallbackPrompt =
         "You are a verbatim English speech-to-text transcriber specialized in Vietnamese students taking VSTEP Speaking exams.\n\n" +
         contextSection +
-        whisperSection +
+        anchorSection +
         "STRICT RULES:\n" +
         "1. Listen from 0:00 to the very end, ignore classroom noise, silences, and Vietnamese background talk.\n" +
         "2. Transcribe ONLY the main student's spoken English verbatim (preserve real grammar mistakes, missing articles/prepositions, and hesitations; NEVER rewrite sentences into polished English and NEVER invent answers).\n" +
@@ -1708,21 +1721,14 @@ async function callGeminiAudioGradeWithSingleKey(params: {
         if (
           !fbCheck.unintelligible &&
           !isRepetitionLoopHallucination(fbCheck.cleaned) &&
-          !WHISPER_SILENCE_HALLUCINATIONS.some(rx => rx.test(fbCheck.cleaned))
+          !WHISPER_SILENCE_HALLUCINATIONS.some(rx => rx.test(fbCheck.cleaned)) &&
+          fbCheck.wordCount > transcriptCheck.wordCount
         ) {
-          step1Model = whisperClean ? `${whisperModel}+${fbRes.modelUsed}` : fbRes.modelUsed;
+          step1Model = step1Model ? `${step1Model}+${fbRes.modelUsed}` : fbRes.modelUsed;
           transcriptCheck = fbCheck;
         }
       } else {
         lastStep1Err = fbRes;
-      }
-
-      if (transcriptCheck.unintelligible && whisperClean) {
-        const wCheck = checkTranscriptMeaningful(whisperClean);
-        if (!wCheck.unintelligible && !isRepetitionLoopHallucination(wCheck.cleaned)) {
-          step1Model = whisperModel || "groq:whisper";
-          transcriptCheck = wCheck;
-        }
       }
 
       if (lastStep1Err && transcriptCheck.unintelligible) return lastStep1Err;

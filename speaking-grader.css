@@ -901,3 +901,68 @@
   flex: 1;
   min-width: 200px;
 }
+
+/* ==========================================================================
+   PROMPT CHECKLIST CARDS (ĐỐI CHIẾU YÊU CẦU & DẠNG ĐỀ BÀI)
+   ========================================================================== */
+.sg-check-list {
+  display: grid;
+  gap: 8px;
+}
+.sg-check-row {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  padding: 9px 12px;
+  border-radius: 9px;
+  border: 1.5px solid #e4e4e7;
+  background: #ffffff;
+}
+.sg-check-row.covered {
+  background: #f0fdf4;
+  border-color: #bbf7d0;
+}
+.sg-check-row.mismatch {
+  background: #fffbeb;
+  border-color: #fde68a;
+}
+.sg-check-row.missing {
+  background: #fef2f2;
+  border-color: #fecaca;
+}
+.sg-check-pill {
+  flex-shrink: 0;
+  font-size: 11.5px;
+  font-weight: 800;
+  border-radius: 999px;
+  padding: 3px 9px;
+  margin-top: 1px;
+}
+.sg-check-pill.covered {
+  background: #dcfce7;
+  color: #166534;
+}
+.sg-check-pill.mismatch {
+  background: #fef3c7;
+  color: #92400e;
+}
+.sg-check-pill.missing {
+  background: #fee2e2;
+  color: #991b1b;
+}
+.sg-check-content {
+  flex: 1;
+  min-width: 0;
+}
+.sg-check-item {
+  font-size: 13px;
+  font-weight: 800;
+  color: #18181b;
+  line-height: 1.4;
+}
+.sg-check-note {
+  font-size: 12.5px;
+  color: #3f3f46;
+  line-height: 1.45;
+  margin-top: 2px;
+}

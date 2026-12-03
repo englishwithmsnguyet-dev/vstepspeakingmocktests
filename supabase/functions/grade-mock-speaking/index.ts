@@ -417,6 +417,18 @@ const PART_REVIEW_RESPONSE_SCHEMA = {
         ]
       }
     },
+    prompt_checklist: {
+      type: "ARRAY",
+      items: {
+        type: "OBJECT",
+        properties: {
+          item_vi: { type: "STRING" },
+          status: { type: "STRING" },
+          note_vi: { type: "STRING" }
+        },
+        required: ["item_vi", "status", "note_vi"]
+      }
+    },
     idea_expansions: {
       type: "ARRAY",
       items: {
@@ -442,6 +454,7 @@ const PART_REVIEW_RESPONSE_SCHEMA = {
     "pronunciation_fixes",
     "language_corrections",
     "sentence_reviews",
+    "prompt_checklist",
     "idea_expansions",
     "natural_spoken_version"
   ]
@@ -545,13 +558,18 @@ QUY TẮC ĐẶC BIỆT BẮT BUỘC PHẢI TUÂN THỦ:
     * 9.00 – 10.00: "Đạt C1"
   + TUYỆT ĐỐI KHÔNG viết con số điểm (ví dụ 5.5/10, 6.25 điểm...) trong "overall_comment", "level_assessment" hay "criteria".
 
-YÊU CẦU CHẤM CHI TIẾT & RÀ SOÁT TỪNG CÂU CHO PART ${partNum}:
-1. Bố cục & Độ hoàn thành yêu cầu đề: ${structureGuide} (Nếu thí sinh bỏ sót câu hỏi hoặc thiếu ý trong đề, PHẢI chỉ rõ câu nào bị bỏ sót trong "coherence_logic" và "idea_expansions").
+YÊU CẦU CHẤM CHI TIẾT & ĐỐI CHIẾU SÁT ĐỀ BÀI CHO PART ${partNum}:
+1. Đối chiếu Bố cục, Dạng đề & Độ hoàn thành yêu cầu đề: ${structureGuide}
+   - QUAN TRỌNG — BẮT LỖI LỆCH DẠNG ĐỀ / HỌC VẸT KHUNG MẪU:
+     * Đối chiếu thật chặt từ khóa dạng đề trong phần "Đề bài / Câu hỏi của phần này" với bài nói của thí sinh.
+     * Ví dụ điển hình ở Part 3: nếu đề hỏi **factors** (các yếu tố cần cân nhắc), **reasons** (lý do), **causes** (nguyên nhân), **effects/impacts** (ảnh hưởng), **solutions/ways** (giải pháp/cách), hoặc **drawbacks/disadvantages** (bất lợi) nhưng thí sinh lại học vẹt khung và nói thành **"benefits / advantages"** (hoặc ngược lại) → PHẢI bắt lỗi ngay và trừ điểm phần Bố cục & Mạch logic!
+     * Tương tự ở Part 1: nếu đề hỏi *When* nhưng thí sinh trả lời *Where*, hỏi *Why* nhưng chưa nêu lý do, hoặc bỏ sót câu hỏi; ở Part 2: chọn ngoài 3 phương án hoặc quên nêu lý do loại 2 phương án còn lại.
 2. Định hướng trình độ: ${levelGuidance}
 3. "pronunciation_fixes": chọn 3–6 TỪ KHÁC NHAU (tối đa 6 từ) mà thí sinh phát âm chưa chuẩn, đọc lệch sang từ khác (vd: "often" nghe thành "open", "helps" nghe thành "says", "drink it" nghe thành "drink kid"), sai trọng âm hoặc mất final sound gốc (mỗi từ chỉ 1 lần, kèm US IPA & mẹo đọc cụ thể; không liệt kê đuôi chia động từ -s/-es/-ed). Nếu phát âm thật sự chuẩn trả về [].
-4. "language_corrections" (CHẤM KỸ TỪNG CÂU — TUYỆT ĐỐI KHÔNG SỬA SƠ SÀI):
-   - Rà soát LẦN LƯỢT từng câu từ đầu đến cuối "recognized_transcript" và liệt kê ĐẦY ĐỦ các lỗi rõ ràng (tối đa 10 mục; nếu bài có 5–8 lỗi thật sự thì PHẢI sửa đủ cả 5–8 lỗi, KHÔNG dừng sớm ở 2–3 lỗi!).
-   - BẮT BUỘC sửa tất cả các nhóm lỗi sau nếu xuất hiện trong bài:
+4. "language_corrections" (CHẤM KỸ TỪNG CÂU & GẠCH LỖI SAI DẠNG ĐỀ — TUYỆT ĐỐI KHÔNG SỬA SƠ SÀI):
+   - Rà soát LẦN LƯỢT từng câu từ đầu đến cuối "recognized_transcript" và liệt kê ĐẦY ĐỦ các lỗi rõ ràng (tối đa 12 mục; nếu bài có 6–10 lỗi thật sự thì PHẢI sửa đủ cả 6–10 lỗi, KHÔNG dừng sớm ở 2–3 lỗi!).
+   - BẮT BUỘC gạch đỏ và sửa tất cả các nhóm lỗi sau nếu xuất hiện trong bài:
+     * **Lỗi dùng nhầm từ khóa dạng đề / lệch đề do học vẹt khung:** nếu đề Part 3 hỏi *factors / reasons / causes / solutions / effects / drawbacks* mà thí sinh nói *"benefits"* hoặc *"advantages"* (vd: *"some benefits of applying for a job"*, *"One major benefit is the salary"*), BẮT BUỘC đưa nguyên cụm chứa *"benefit(s)/advantage(s)"* vào `language_corrections`, sửa xanh thành đúng từ khóa đề (`factors` / `reasons` / `ways`...), gắn `category: "Từ vựng tự nhiên"` và giải thích rõ *"Đề bài hỏi yếu tố cân nhắc (factors), không phải lợi ích (benefits)"*.
      * Lỗi lặp từ / đọc lệch nghĩa / nối âm sai làm sai từ (vd: "drink drink kid" / "drink kid" -> "drink it", "I open green tea" -> "I often drink green tea", "It says me" -> "It helps me").
      * Lỗi cấu trúc câu & ngữ pháp: thiếu chủ ngữ/động từ, câu cụt ("After a busy day or feel tired" -> "after a busy day or when I feel tired"), sai trật tự từ ("I ever have been" -> "I have been"), thiếu/sai mạo từ a/an/the ("to crowded place" -> "to a crowded place", "the healthy lifestyle" -> "a healthy lifestyle"), sai chia to be hoặc sai thì rõ ràng ("When I were there, I feel" -> "When I was there, I felt").
      * Lỗi Vietlish / diễn đạt không tự nhiên hoặc sai nghĩa ("it's happy with my mind" -> "it makes me feel happy" / "it puts me in a good mood").
@@ -561,12 +579,18 @@ YÊU CẦU CHẤM CHI TIẾT & RÀ SOÁT TỪNG CÂU CHO PART ${partNum}:
    - Với MỖI CÂU, ghi rõ đủ 5 trường:
      * "original_sentence": nguyên văn câu thí sinh đã nói trong bản chép.
      * "pronunciation_note_vi": nhận xét cụ thể lỗi phát âm, nối âm lệch, trọng âm hoặc mất final sound gốc của riêng câu này (vd: nối "drink it" nghe thành "drink kid", đọc "often" thành "open", mất âm /s/ cuối "place"...; bỏ qua đuôi chia động từ -s/-es/-ed; nếu câu này đọc rõ ghi ngắn "Phát âm câu này khá rõ, dễ nghe.").
-     * "grammar_vocab_note_vi": chỉ rõ mọi lỗi ngữ pháp, thiếu chủ ngữ/động từ, câu cụt, sai mạo từ a/an/the, sai thì, lặp từ hoặc lỗi Vietlish của riêng câu này (nếu câu này đúng ngữ pháp & tự nhiên ghi ngắn "Ngữ pháp và cách dùng từ tự nhiên.").
-     * "improved_sentence": câu tiếng Anh sửa lại hoàn chỉnh, tự nhiên ở chuẩn Level ${level} (giữ sát ý thí sinh).
-     * "status": chỉ nhận "good" (câu đã ổn, không có lỗi đáng kể) hoặc "needs_fix" (câu có lỗi phát âm hoặc ngữ pháp/từ vựng cần chỉnh).
-6. "idea_expansions": tối đa 4 mục chỉ rõ chỗ ý tưởng còn "cụt" hoặc câu hỏi bị thí sinh bỏ sót, kèm 1–2 câu tiếng Anh mẫu chuẩn Level ${level} và nghĩa tiếng Việt.
-7. "natural_spoken_version": viết lại 1 bài nói mẫu hoàn chỉnh, tự nhiên ở chuẩn Level ${level} dựa trên CHÍNH Ý TƯỞNG GỐC của thí sinh (bổ sung ngắn gọn nếu thí sinh bỏ sót câu hỏi).
-8. Nếu file ghi âm im lặng / chỉ có tiếng ồn / không có tiếng Anh: đặt "internal_score": 0, "estimated_band": "Chưa đạt B1", nhắc nhẹ thí sinh kiểm tra micro và gợi ý cách trả lời.
+     * "grammar_vocab_note_vi": chỉ rõ mọi lỗi ngữ pháp, dùng nhầm từ khóa dạng đề (vd: đề hỏi factors nhưng nói benefit), thiếu chủ ngữ/động từ, câu cụt, sai mạo từ a/an/the, sai thì, lặp từ hoặc lỗi Vietlish của riêng câu này (nếu câu này đúng ngữ pháp, đúng ý đề & tự nhiên ghi ngắn "Ngữ pháp, từ vựng và ý đúng yêu cầu đề.").
+     * "improved_sentence": câu tiếng Anh sửa lại hoàn chỉnh, chuẩn dạng đề và tự nhiên ở Level ${level} (giữ sát ý thí sinh).
+     * "status": chỉ nhận "good" (câu đã ổn, đúng đề) hoặc "needs_fix" (câu có lỗi phát âm, ngữ pháp, Vietlish hoặc lệch từ khóa dạng đề).
+6. "prompt_checklist" (BẢNG ĐỐI CHIẾU TỪNG YÊU CẦU ĐỀ BÀI — BẮT BUỘC):
+   - Liệt kê lần lượt từng yêu cầu cụ thể có trong đề bài Part ${partNum} đang chấm:
+     * Nếu Part 1: liệt kê đủ từng câu hỏi trong cả 2 chủ đề (tối đa 6 câu) + kiểm tra xem thí sinh trả lời đúng trọng tâm (When/Where/Why...), lệch câu hỏi hay bỏ sót.
+     * Nếu Part 2: liệt kê 3 mục (Chọn 1 trong 3 phương án + nêu lý do chọn; Phản biện 2 phương án còn lại; Đúng từ khóa/bối cảnh tình huống).
+     * Nếu Part 3: liệt kê 6 mục (Đúng dạng đề — vd hỏi *factors/reasons/ways* hay *benefits*; 3 nhánh gợi ý trên sơ đồ; Ý riêng [your own idea]; Các câu Follow-up).
+   - Mỗi mục trả về: `"item_vi"` (tên ngắn gọn yêu cầu đề), `"status"` (chỉ nhận `"covered"` = Đúng đề/Đã nói, `"mismatch"` = Lệch dạng đề/Trả lời nhầm ý, hoặc `"missing"` = Bỏ sót), `"note_vi"` (nhận xét ngắn gọn 1 câu).
+7. "idea_expansions": tối đa 4 mục chỉ rõ chỗ ý tưởng còn "cụt" hoặc câu hỏi/nhánh sơ đồ bị thí sinh bỏ sót, kèm 1–2 câu tiếng Anh mẫu chuẩn Level ${level} và nghĩa tiếng Việt.
+8. "natural_spoken_version": viết lại 1 bài nói mẫu hoàn chỉnh, đúng chuẩn dạng đề bài (đúng *factors/reasons/ways/benefits* như đề yêu cầu), tự nhiên ở chuẩn Level ${level} dựa trên CHÍNH Ý TƯỞNG GỐC của thí sinh.
+9. Nếu file ghi âm im lặng / chỉ có tiếng ồn / không có tiếng Anh: đặt "internal_score": 0, "estimated_band": "Chưa đạt B1", nhắc nhẹ thí sinh kiểm tra micro và gợi ý cách trả lời.
 
 TRẢ VỀ DUY NHẤT MỘT JSON HỢP LỆ (không bọc markdown):
 {
@@ -601,9 +625,16 @@ TRẢ VỀ DUY NHẤT MỘT JSON HỢP LỆ (không bọc markdown):
     {
       "original_sentence": "Nguyên văn 1 câu thí sinh đã nói",
       "pronunciation_note_vi": "Nhận xét phát âm & nối âm của câu này",
-      "grammar_vocab_note_vi": "Nhận xét ngữ pháp, mạo từ, chia thì & Vietlish của câu này",
-      "improved_sentence": "Câu nói lại chuẩn tự nhiên ở Level ${level}",
+      "grammar_vocab_note_vi": "Nhận xét ngữ pháp, dùng từ/dạng đề & Vietlish của câu này",
+      "improved_sentence": "Câu nói lại chuẩn tự nhiên và đúng đề ở Level ${level}",
       "status": "needs_fix"
+    }
+  ],
+  "prompt_checklist": [
+    {
+      "item_vi": "Yêu cầu / Câu hỏi / Nhánh sơ đồ trong đề",
+      "status": "covered",
+      "note_vi": "Đã trả lời đúng đề hay bị lệch dạng đề/bỏ sót"
     }
   ],
   "idea_expansions": [
@@ -702,7 +733,7 @@ function normalizePartReview(raw: Record<string, unknown>, partNum: 1 | 2 | 3) {
           seenLangKeys.add(k);
           return true;
         })
-        .slice(0, 10)
+        .slice(0, 12)
         .map((c: { original: string; corrected: string; category: string; explanation_vi: string }, idx: number) => ({
           id: idx + 1,
           ...c
@@ -723,6 +754,21 @@ function normalizePartReview(raw: Record<string, unknown>, partNum: 1 | 2 | 3) {
             sr.original_sentence || sr.improved_sentence
         )
         .slice(0, 12)
+    : [];
+
+  const promptChecklist = Array.isArray(raw?.prompt_checklist)
+    ? raw.prompt_checklist
+        .map((pc: Record<string, unknown>) => {
+          const st = String(pc?.status || "").trim().toLowerCase();
+          const cleanStatus = st === "covered" || st === "mismatch" || st === "missing" ? st : "covered";
+          return {
+            item_vi: stripNumericScores(String(pc?.item_vi || "").trim()),
+            status: cleanStatus,
+            note_vi: stripNumericScores(String(pc?.note_vi || "").trim())
+          };
+        })
+        .filter((pc: { item_vi: string; note_vi: string }) => pc.item_vi || pc.note_vi)
+        .slice(0, 10)
     : [];
 
   const ideaExpansions = Array.isArray(raw?.idea_expansions)
@@ -756,6 +802,7 @@ function normalizePartReview(raw: Record<string, unknown>, partNum: 1 | 2 | 3) {
     pronunciation_fixes: pronFixes,
     language_corrections: langCorrections,
     sentence_reviews: sentenceReviews,
+    prompt_checklist: promptChecklist,
     idea_expansions: ideaExpansions,
     natural_spoken_version: String(raw?.natural_spoken_version || "").trim(),
     ...(raw?._meta && typeof raw._meta === "object" ? { _meta: raw._meta } : {})
@@ -780,6 +827,7 @@ function buildSkippedPartReview(partNum: 1 | 2 | 3) {
     pronunciation_fixes: [],
     language_corrections: [],
     sentence_reviews: [],
+    prompt_checklist: [],
     idea_expansions: [],
     natural_spoken_version: ""
   };

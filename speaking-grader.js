@@ -400,6 +400,7 @@
     const pronFixes = Array.isArray(partObj.pronunciation_fixes) ? partObj.pronunciation_fixes : [];
     const corrections = Array.isArray(partObj.language_corrections) ? partObj.language_corrections : [];
     const sentenceReviews = Array.isArray(partObj.sentence_reviews) ? partObj.sentence_reviews : [];
+    const promptChecklist = Array.isArray(partObj.prompt_checklist) ? partObj.prompt_checklist : [];
     const ideas = Array.isArray(partObj.idea_expansions) ? partObj.idea_expansions : [];
     const revised = String(partObj.natural_spoken_version || "").trim();
 
@@ -429,6 +430,31 @@
             </div>`
               )
               .join("")}</div>`
+          : ""
+      }
+
+      ${
+        promptChecklist.length > 0
+          ? `<div class="sg-block">
+              <div class="sg-block-title">📋 Đối chiếu yêu cầu &amp; dạng đề bài (${promptChecklist.length} mục)</div>
+              <div class="sg-check-list">
+                ${promptChecklist
+                  .map(pc => {
+                    const st = pc.status === "missing" ? "missing" : pc.status === "mismatch" ? "mismatch" : "covered";
+                    const label =
+                      st === "missing" ? "✕ Bỏ sót" : st === "mismatch" ? "⚠️ Lệch dạng đề / lạc ý" : "✓ Đúng đề";
+                    return `
+                  <div class="sg-check-row ${st}">
+                    <span class="sg-check-pill ${st}">${label}</span>
+                    <div class="sg-check-content">
+                      <div class="sg-check-item">${escapeHtml(pc.item_vi)}</div>
+                      ${pc.note_vi ? `<div class="sg-check-note">${escapeHtml(pc.note_vi)}</div>` : ""}
+                    </div>
+                  </div>`;
+                  })
+                  .join("")}
+              </div>
+            </div>`
           : ""
       }
 

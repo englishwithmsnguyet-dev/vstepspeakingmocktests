@@ -583,6 +583,7 @@ YÊU CẦU CHẤM CHI TIẾT & ĐỐI CHIẾU SÁT ĐỀ BÀI CHO PART ${partNum
      * Lỗi lặp từ / đọc lệch nghĩa / nối âm sai làm sai từ (vd: "drink drink kid" / "drink kid" -> "drink it", "I open green tea" -> "I often drink green tea", "It says me" -> "It helps me").
      * Lỗi cấu trúc câu & ngữ pháp: thiếu chủ ngữ/động từ, câu cụt ("After a busy day or feel tired" -> "after a busy day or when I feel tired"), sai trật tự từ ("I ever have been" -> "I have been"), thiếu/sai mạo từ a/an/the ("to crowded place" -> "to a crowded place", "the healthy lifestyle" -> "a healthy lifestyle"), sai chia to be hoặc sai thì rõ ràng ("When I were there, I feel" -> "When I was there, I felt").
      * Lỗi Vietlish / diễn đạt không tự nhiên hoặc sai nghĩa ("it's happy with my mind" -> "it makes me feel happy" / "it puts me in a good mood").
+   - LƯU Ý: KHÔNG gạch lỗi đối với tên riêng món ăn/địa danh Việt Nam dùng hợp lý làm ví dụ (như "hu tieu muc", "banh canh", "pho", "bun bo", "banh mi", "Da Lat", "Vung Tau"...).
    - "original" PHẢI trích NGUYÊN VĂN cụm 2–12 từ xuất hiện chính xác trong "recognized_transcript" (giữ đúng từng chữ cái để hệ thống gạch đỏ/xanh trực tiếp lên bản chép); "category" chỉ nhận đúng 1 trong 3 nhãn: "Vietlish", "Từ vựng tự nhiên", hoặc "Ngữ pháp".
 5. "sentence_reviews" (MỔ XẺ CHI TIẾT TỪNG CÂU — BẮT BUỘC ĐẦY ĐỦ 100%, CẤM BỎ SÓT / NHẢY CÓC):
    - Tách toàn bộ bài nói trong "recognized_transcript" thành từng câu/ý nói hoàn chỉnh THEO ĐÚNG THỨ TỰ TUẦN TỰ từ câu đầu đến câu cuối cùng (tối đa 18 câu; KHÔNG ĐƯỢC bỏ sót hay nhảy cóc bất kỳ câu nào ở giữa như câu cuối Topic 1 hoặc câu đầu Topic 2, và TUYỆT ĐỐI KHÔNG cắt cụt nửa câu bỏ mất vế sau!).
@@ -1879,11 +1880,12 @@ async function callGeminiAudioGradeWithSingleKey(params: {
         anchorSection +
         "STRICT VERIFICATION RULES:\n" +
         "1. Listen carefully to the ENTIRE attached audio from 0:00 (including any quiet opening in 0:00-0:15) to the VERY LAST SECOND.\n" +
-        "2. Transcribe ONLY the main student's ACTUAL SPOKEN ENGLISH WORDS in chronological order. DELETE any Whisper silence hallucinations or background chatter not spoken by the student (such as 'I'm going to go ahead and start the recording', 'I'm just going to go to the next one', 'Thank you for watching').\n" +
-        "3. Fix nonsensical phonetic ASR mistakes by listening closely to the audio acoustics together with the VSTEP topic context (for example, 'how to play' -> 'crowded place', 'same upgrade' -> 'same hobby', 'read the class' -> 'relax', 'click my mind' -> 'clear my mind').\n" +
-        "4. CRITICAL ANTI-REWRITE RULE: NEVER replace a clearly spoken off-topic English word just to force it onto the exam topic! If you genuinely hear the student say 'I drink coffee and tea' in the audio, you MUST keep 'coffee and tea' verbatim so the examiner can flag it as off-topic. Never insert extra words the student did not say.\n" +
-        "5. Preserve all real grammar mistakes, missing articles/prepositions, and hesitations verbatim.\n" +
-        "6. Output ONLY clean plain English transcript text (no timestamps, no commentary) or NO_AUDIBLE_SPEECH.";
+        "2. Transcribe ONLY the main student's ACTUAL SPOKEN WORDS in chronological order. DELETE any Whisper silence hallucinations or background chatter not spoken by the student (such as 'I'm going to go ahead and start the recording', 'I'm just going to go to the next one', 'Thank you for watching').\n" +
+        "3. Fix nonsensical phonetic ASR mistakes by listening closely to the audio acoustics together with the VSTEP topic context AND neighboring sentences (for example, 'how to play' -> 'crowded place', 'same upgrade' -> 'same hobby', 'read the class' -> 'relax', 'click my mind' -> 'clear my mind'; if the next sentence says 'walking on the beach', decode 'a big vacation' accurately as 'a beach vacation'; never paraphrase 'Let's talk about traveling' into 'Please talk about your journey').\n" +
+        "4. VIETNAMESE FOOD & PLACE PROPER NOUNS: When a student names a Vietnamese dish or place as an example (e.g. 'hu tieu muc', 'banh canh', 'pho', 'bun bo', 'banh mi', 'Da Lat', 'Vung Tau', 'Phu Quoc', 'Nha Trang'), transcribe the real Vietnamese proper noun clearly in Latin spelling — NEVER let English-only ASR twist a Vietnamese dish name into English nonsense like 'how to make'.\n" +
+        "5. CRITICAL ANTI-REWRITE RULE: NEVER replace a clearly spoken off-topic English word just to force it onto the exam topic (if you genuinely hear 'I drink coffee and tea', KEEP 'coffee and tea' verbatim so Step 2 can flag it as off-topic). Also preserve exact spoken singular/plural forms, self-corrections, and the true final word before cutoff (e.g. keep 'carton box' verbatim without adding '-es', and hear the exact ending word like 'glass' rather than guessing 'plastic').\n" +
+        "6. Preserve all real grammar mistakes, missing articles/prepositions, and hesitations verbatim.\n" +
+        "7. Output ONLY clean plain transcript text (no timestamps, no commentary) or NO_AUDIBLE_SPEECH.";
 
       const fbRes = await callModel(
         [

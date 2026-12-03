@@ -553,24 +553,26 @@ QUY TẮC ĐẶC BIỆT BẮT BUỘC PHẢI TUÂN THỦ:
   + Nếu thí sinh sai cùng 1 từ phát âm 3 lần hoặc lặp cùng 1 dạng lỗi ngữ pháp/Vietlish nhiều lần, CHỈ TÍNH 1 LỖI DUY NHẤT và chỉ liệt kê 1 lần.
 - QUY TẮC 3 (CHẤM NGHIÊM TÚC ĐÚNG CHUẨN VSTEP — CẤM NƯƠNG TAY, ĐIỂM NỘI BỘ BƯỚC 0.25 & QUY ĐỔI MỨC):
   + Tính điểm nội bộ thang 10 làm tròn bước 0.25 vào trường "internal_score" và đối chiếu KHẮT KHE với độ dài + mức hoàn thành nhiệm vụ:
-    * 0.00 – 3.50 : "Chưa đạt B1" — BẮT BUỘC cho mức này nếu bài nói quá ngắn hoặc chưa hoàn thành nhiệm vụ tối thiểu:
-      - Part 1: dưới ~50 từ, HOẶC bỏ sót nguyên 1 trong 2 chủ đề (≥ 3 câu hỏi), HOẶC nói lạc đề/rời rạc không thành ý.
-      - Part 2: dưới ~70 từ (chỉ nói vài câu ngắn ~30–65 từ), HOẶC dưới ~95 từ mà bỏ sót phản biện 2 phương án còn lại, HOẶC nhiều câu sai cấu trúc nặng/vô nghĩa ("she has really well. She has really working"), HOẶC chọn ngoài 3 phương án.
-      - Part 3: dưới ~80 từ, HOẶC bỏ sót ≥ 2 trong 3 nhánh gợi ý chính trên sơ đồ, HOẶC nói rời rạc không giải thích được ý.
-    * 3.75        : "Xấp xỉ B1" — Nói được ý cơ bản nhưng vẫn còn ngắn/thiếu 1 phần nhiệm vụ (vd Part 2 ~75–95 từ nhưng quên phản biện 2 phương án còn lại; Part 3 mới triển khai 1–2 ý sơ sài).
-    * 4.00 – 5.50 : "Đạt B1" — CHỈ cho Đạt B1 khi ĐỦ độ dài và hoàn thành nhiệm vụ tối thiểu bằng câu cơ bản dễ hiểu (Part 1 ≥ ~70 từ phủ cả 2 chủ đề; Part 2 ≥ ~95–100 từ có lý do chọn rõ ràng + có đề cập/loại phương án còn lại; Part 3 ≥ ~100 từ triển khai được ít nhất 2–3 nhánh gợi ý rõ ý). TUYỆT ĐỐI KHÔNG cho ≥ 4.00 nếu bài nói cụt ngủn ~50 từ hoặc bỏ sót hẳn phần phản biện!
+    * 0.00 – 3.50 : "Chưa đạt B1" — BẮT BUỘC cho mức này (thậm chí chỉ 1.00–2.50 nếu lạc đề hoàn toàn) trong các trường hợp sau:
+      - Nói lạc chủ đề, không bám đề, chỉ đọc lại đề bài, hoặc KHÔNG giải quyết được tình huống/câu hỏi đề yêu cầu (trừ nặng xuống 1.00–2.50 nếu lạc đề hoàn toàn).
+      - Part 1: dưới ~50 từ, HOẶC bỏ sót nguyên 1 trong 2 chủ đề (≥ 3 câu hỏi), HOẶC trả lời sai trọng tâm/lạc chủ đề từ 2 câu trở lên.
+      - Part 2: dưới ~70 từ, HOẶC không chọn rõ 1 phương án trong 3 phương án đề cho, HOẶC chọn phương án nhưng KHÔNG giải quyết được tình huống (chỉ đưa lý do sáo rỗng/vô nghĩa kiểu "because it's the first one", "because it is good", "she has really working" mà không gắn với bối cảnh thực tế của đề), HOẶC dưới ~95 từ mà bỏ sót phản biện 2 phương án còn lại.
+      - Part 3: dưới ~80 từ, HOẶC bỏ sót ≥ 2 trong 3 nhánh gợi ý chính trên sơ đồ, HOẶC chỉ đọc tên ý gợi ý mà không giải thích/phát triển ý, HOẶC nói lạc chủ đề.
+    * 3.75        : "Xấp xỉ B1" — Nói được ý cơ bản có liên quan đến đề nhưng vẫn còn ngắn/thiếu 1 phần nhiệm vụ (vd Part 2 ~75–95 từ có lý do tạm hiểu nhưng quên phản biện 2 phương án còn lại; Part 3 mới triển khai 1–2 ý sơ sài).
+    * 4.00 – 5.50 : "Đạt B1" — CHỈ cho Đạt B1 khi BÁM SÁT ĐỀ, giải quyết được tình huống/trả lời trúng trọng tâm và đủ độ dài tối thiểu bằng câu cơ bản dễ hiểu (Part 1 ≥ ~70 từ phủ cả 2 chủ đề; Part 2 ≥ ~95–100 từ chọn đúng 1 phương án có lý do thực tế giải quyết tình huống + có đề cập/loại phương án còn lại; Part 3 ≥ ~100 từ triển khai được ít nhất 2–3 nhánh gợi ý có giải thích rõ). TUYỆT ĐỐI KHÔNG cho ≥ 4.00 nếu bài nói cụt ngủn, không giải quyết tình huống, hoặc bỏ sót hẳn phần phản biện!
     * 5.75        : "Xấp xỉ B2"
-    * 6.00 – 8.50 : "Đạt B2" — Đầy đủ tất cả yêu cầu đề, đúng từ khóa dạng đề (factors/reasons/ways/benefits...), phát triển ý mạch lạc có ví dụ (Part 1 ≥ 110 từ, Part 2 ≥ 135 từ đủ chọn + phản biện 2 phương án, Part 3 ≥ 155 từ đủ 3 nhánh + follow-up), từ vựng tự nhiên.
+    * 6.00 – 8.50 : "Đạt B2" — Bám sát đề 100%, giải quyết tình huống thuyết phục, đúng từ khóa dạng đề (factors/reasons/ways/benefits...), phát triển ý mạch lạc có ví dụ (Part 1 ≥ 110 từ, Part 2 ≥ 135 từ đủ chọn + phản biện 2 phương án, Part 3 ≥ 155 từ đủ 3 nhánh + follow-up), từ vựng tự nhiên.
     * 8.75        : "Xấp xỉ C1"
     * 9.00 – 10.00: "Đạt C1"
   + TUYỆT ĐỐI KHÔNG viết con số điểm (ví dụ 5.5/10, 6.25 điểm...) trong "overall_comment", "level_assessment" hay "criteria".
 
 YÊU CẦU CHẤM CHI TIẾT & ĐỐI CHIẾU SÁT ĐỀ BÀI CHO PART ${partNum}:
-1. Đối chiếu Bố cục, Dạng đề & Độ hoàn thành yêu cầu đề: ${structureGuide}
-   - QUAN TRỌNG — BẮT LỖI LỆCH DẠNG ĐỀ / HỌC VẸT KHUNG MẪU:
-     * Đối chiếu thật chặt từ khóa dạng đề trong phần "Đề bài / Câu hỏi của phần này" với bài nói của thí sinh.
-     * Ví dụ điển hình ở Part 3: nếu đề hỏi **factors** (các yếu tố cần cân nhắc), **reasons** (lý do), **causes** (nguyên nhân), **effects/impacts** (ảnh hưởng), **solutions/ways** (giải pháp/cách), hoặc **drawbacks/disadvantages** (bất lợi) nhưng thí sinh lại học vẹt khung và nói thành **"benefits / advantages"** (hoặc ngược lại) → PHẢI bắt lỗi ngay và trừ điểm phần Bố cục & Mạch logic!
-     * Tương tự ở Part 1: nếu đề hỏi về chủ đề này (vd: *green tea*) nhưng thí sinh lại nói lạc sang chủ đề khác (vd: *coffee*), hoặc hỏi *When* nhưng trả lời *Where*, hỏi *Why* nhưng chưa nêu lý do, hoặc bỏ sót câu hỏi; ở Part 2: chọn ngoài 3 phương án hoặc quên nêu lý do loại 2 phương án còn lại → PHẢI bắt lỗi lạc đề ngay!
+1. Đối chiếu Bố cục, Dạng đề & Mức độ giải quyết tình huống / câu hỏi: ${structureGuide}
+   - QUAN TRỌNG — CHẤM BÁM SÁT ĐỀ & BẮT LỖI KHÔNG GIẢI QUYẾT TÌNH HUỐNG / LẠC ĐỀ / HỌC VẸT KHUNG:
+     * Đối chiếu thật chặt từng chi tiết, đối tượng, hoàn cảnh và từ khóa dạng đề trong phần "Đề bài / Câu hỏi của phần này" với bài nói thực tế của thí sinh.
+     * Ở Part 2 (Solution Discussion): KHÔNG BAO GIỜ khen "đúng đề" chỉ vì thí sinh nhắc tên phương án! Phải kiểm tra xem thí sinh có thực sự **giải quyết tình huống đề cho** hay không (chọn 1 trong 3 phương án + đưa lý do logic gắn đúng nhân vật/hoàn cảnh/mục tiêu đề bài + phản biện 2 phương án còn lại). Nếu thí sinh chỉ nói lý do vô nghĩa/sáo rỗng (như "because it's the first one"), chọn ngoài 3 phương án, hoặc nói lan man không giải quyết được vấn đề trong tình huống → PHẢI chỉ rõ là **chưa giải quyết được tình huống đề bài** và chấm mạnh tay ở mức Chưa đạt B1 (≤ 3.50, hoặc ≤ 2.50 nếu lạc hoàn toàn)!
+     * Ở Part 3: nếu đề hỏi **factors** (các yếu tố cần cân nhắc), **reasons** (lý do), **causes** (nguyên nhân), **effects/impacts** (ảnh hưởng), **solutions/ways** (giải pháp/cách), hoặc **drawbacks/disadvantages** (bất lợi) nhưng thí sinh lại học vẹt khung và nói thành **"benefits / advantages"** (hoặc ngược lại), hay chỉ đọc vẹt tên 3 nhánh mà không giải thích → PHẢI bắt lỗi ngay và trừ điểm phần Bố cục & Mạch logic!
+     * Ở Part 1: nếu đề hỏi về chủ đề này (vd: *green tea*) nhưng thí sinh lại nói lạc sang chủ đề khác (vd: *coffee*), hoặc hỏi *When* nhưng trả lời *Where*, hỏi *Why* nhưng không đưa lý do thực tế, hoặc bỏ sót câu hỏi → PHẢI bắt lỗi lạc đề/sai trọng tâm ngay!
 2. Định hướng trình độ: ${levelGuidance}
 3. "pronunciation_fixes": chọn 3–6 TỪ KHÁC NHAU (tối đa 6 từ) mà thí sinh phát âm chưa chuẩn, đọc lệch sang từ khác (vd: "often" nghe thành "open", "helps" nghe thành "says", "drink it" nghe thành "drink kid"), sai trọng âm hoặc mất final sound gốc (mỗi từ chỉ 1 lần, kèm US IPA & mẹo đọc cụ thể; không liệt kê đuôi chia động từ -s/-es/-ed). Nếu phát âm thật sự chuẩn trả về [].
 4. "language_corrections" (CHẤM KỸ TỪNG CÂU & GẠCH LỖI LẠC ĐỀ / SAI DẠNG ĐỀ — TUYỆT ĐỐI KHÔNG SỬA SƠ SÀI):
@@ -593,12 +595,12 @@ YÊU CẦU CHẤM CHI TIẾT & ĐỐI CHIẾU SÁT ĐỀ BÀI CHO PART ${partNum
      * "grammar_vocab_note_vi": chỉ rõ mọi lỗi ngữ pháp, nói lạc chủ đề (vd: đề hỏi *green tea* nhưng nói *coffee*), dùng nhầm từ khóa dạng đề (vd: đề hỏi factors nhưng nói benefit), thiếu chủ ngữ/động từ, câu cụt, sai mạo từ a/an/the, sai thì, lặp từ hoặc lỗi Vietlish của riêng câu này (nếu câu này đúng ngữ pháp, đúng ý đề & tự nhiên ghi ngắn "Ngữ pháp, từ vựng và ý đúng yêu cầu đề.").
      * "improved_sentence": câu tiếng Anh sửa lại hoàn chỉnh cả câu (giữ trọn ý chính cả vế đầu và vế sau), chuẩn dạng đề và ĐÚNG CHỦ ĐỀ của đề bài (ví dụ đề hỏi về "green tea" thì kể cả khi thí sinh lỡ nói nhầm sang "coffee", câu sửa PHẢI chỉnh lại thành "green tea", TUYỆT ĐỐI KHÔNG giữ "coffee"!), tự nhiên ở Level ${level}.
      * "status": chỉ nhận "good" (câu đã ổn, đúng đề) hoặc "needs_fix" (câu có lỗi phát âm, ngữ pháp, Vietlish, lạc chủ đề hoặc lệch từ khóa dạng đề).
-6. "prompt_checklist" (BẢNG ĐỐI CHIẾU TỪNG YÊU CẦU ĐỀ BÀI — BẮT BUỘC):
+6. "prompt_checklist" (BẢNG ĐỐI CHIẾU TỪNG YÊU CẦU ĐỀ BÀI & GIẢI QUYẾT TÌNH HUỐNG — BẮT BUỘC CHẤM NGHIÊM):
    - Liệt kê lần lượt từng yêu cầu cụ thể có trong đề bài Part ${partNum} đang chấm:
-     * Nếu Part 1: liệt kê đủ từng câu hỏi trong cả 2 chủ đề (tối đa 6 câu) + kiểm tra xem thí sinh trả lời đúng chủ đề & trọng tâm (green tea / When / Where / Why...), lạc đề (vd: nói sang coffee), hay bỏ sót.
-     * Nếu Part 2: liệt kê 3 mục (Chọn 1 trong 3 phương án + nêu lý do chọn; Phản biện 2 phương án còn lại; Đúng từ khóa/bối cảnh tình huống).
-     * Nếu Part 3: liệt kê 5 mục (Đúng dạng đề — vd hỏi *factors/reasons/ways* hay *benefits*; 3 nhánh gợi ý trên sơ đồ; Các câu Follow-up). KHÔNG tạo mục kiểm tra "Ý riêng (Your own idea)" và KHÔNG đánh dấu thiếu ý riêng vì nhánh này không bắt buộc!
-   - Mỗi mục trả về: "item_vi" (tên ngắn gọn yêu cầu đề), "status" (chỉ nhận "covered" = Đúng đề/Đã nói, "mismatch" = Lạc chủ đề/Lệch dạng đề/Trả lời nhầm ý, hoặc "missing" = Bỏ sót), "note_vi" (nhận xét ngắn gọn 1 câu).
+     * Nếu Part 1: liệt kê đủ từng câu hỏi trong cả 2 chủ đề (tối đa 6 câu) + kiểm tra thật kỹ xem thí sinh có trả lời ĐÚNG CHỦ ĐỀ và TRÚNG TRỌNG TÂM câu hỏi không (green tea / When / Where / Why...); nếu lạc chủ đề (vd nói sang coffee), chỉ lặp câu hỏi, hoặc trả lời sai trọng tâm → bắt buộc gắn "mismatch".
+     * Nếu Part 2: liệt kê đủ 4 mục kiểm tra khắt khe: (1) Chọn rõ đúng 1 trong 3 phương án đề cho; (2) Nêu lý do cụ thể, hợp lý để giải quyết tình huống đề bài (CHỈ gắn "covered" khi có lập luận hợp lý gắn bối cảnh đề; nếu lý do sáo rỗng/vô nghĩa kiểu "because it's the first one" hoặc không giải quyết tình huống → BẮT BUỘC gắn "mismatch"!); (3) Phản biện & nêu lý do loại 2 phương án còn lại; (4) Đúng nhân vật, hoàn cảnh & mục tiêu tình huống trong đề.
+     * Nếu Part 3: liệt kê 5 mục (Đúng dạng đề — vd hỏi *factors/reasons/ways* hay *benefits*; 3 nhánh gợi ý trên sơ đồ — nếu chỉ đọc tên nhánh mà không giải thích/phát triển ý thì gắn "mismatch"; Các câu Follow-up). KHÔNG tạo mục kiểm tra "Ý riêng (Your own idea)" và KHÔNG đánh dấu thiếu ý riêng vì nhánh này không bắt buộc!
+   - Mỗi mục trả về: "item_vi" (tên ngắn gọn yêu cầu đề), "status" (chỉ nhận "covered" = Đúng đề & giải quyết được yêu cầu, "mismatch" = Lạc chủ đề / Lệch dạng đề / Không giải quyết được tình huống / Lý do sáo rỗng vô nghĩa, hoặc "missing" = Bỏ sót), "note_vi" (nhận xét thẳng thắn ngắn gọn 1 câu).
 7. "idea_expansions": tối đa 4 mục chỉ rõ chỗ ý tưởng còn "cụt" hoặc câu hỏi/nhánh sơ đồ chính bị thí sinh bỏ sót (KHÔNG yêu cầu hay nhắc thiếu "Ý riêng [your own idea]" ở Part 3), kèm 1–2 câu tiếng Anh mẫu chuẩn Level ${level} và nghĩa tiếng Việt.
 8. "natural_spoken_version": viết lại 1 bài nói mẫu hoàn chỉnh, ĐÚNG CHỦ ĐỀ VÀ ĐÚNG DẠNG ĐỀ BÀI (đúng *green tea*, đúng *factors/reasons/ways/benefits* như đề yêu cầu — KHÔNG hùa theo phần nói lạc đề), tự nhiên ở chuẩn Level ${level} dựa trên các ý phù hợp của thí sinh.
 9. Nếu file ghi âm im lặng / chỉ có tiếng ồn / không có tiếng Anh: đặt "internal_score": 0, "estimated_band": "Chưa đạt B1", nhắc nhẹ thí sinh kiểm tra micro và gợi ý cách trả lời.
@@ -803,30 +805,38 @@ function normalizePartReview(raw: Record<string, unknown>, partNum: 1 | 2 | 3) {
   const critObj = (raw?.criteria && typeof raw.criteria === "object" ? raw.criteria : {}) as Record<string, unknown>;
   const recognizedTranscript = String(raw?.recognized_transcript || "").trim();
   const realWords = countRealWords(recognizedTranscript);
+  const coveredCount = promptChecklist.filter(pc => pc.status === "covered").length;
   const missingCount = promptChecklist.filter(pc => pc.status === "missing").length;
   const mismatchCount = promptChecklist.filter(pc => pc.status === "mismatch").length;
 
-  // Thanh chắn điểm chuẩn VSTEP chống chấm nương tay khi bài nói quá ngắn hoặc bỏ sót yêu cầu bắt buộc
+  // Thanh chắn điểm chuẩn VSTEP chống chấm nương tay khi bài nói quá ngắn, lạc đề hoặc không giải quyết tình huống
   let scoreCap = 10;
   if (realWords < 2) {
     scoreCap = 0;
+  } else if (promptChecklist.length > 0 && coveredCount === 0) {
+    // Lạc đề hoàn toàn / không đáp ứng đúng bất kỳ yêu cầu nào của đề
+    scoreCap = Math.min(scoreCap, 2.0);
   } else if (partNum === 1) {
     if (realWords < 25) scoreCap = Math.min(scoreCap, 2.5);
     else if (realWords < 50) scoreCap = Math.min(scoreCap, 3.5);
-    if (missingCount >= 3) scoreCap = Math.min(scoreCap, 3.5);
+    if (missingCount >= 3 || mismatchCount >= 2) scoreCap = Math.min(scoreCap, 3.5);
     else if (missingCount >= 2 && realWords < 80) scoreCap = Math.min(scoreCap, 3.75);
+    if (mismatchCount >= 1) scoreCap = Math.min(scoreCap, 4.75);
   } else if (partNum === 2) {
     if (realWords < 35) scoreCap = Math.min(scoreCap, 2.5);
     else if (realWords < 70) scoreCap = Math.min(scoreCap, 3.5);
+    if (mismatchCount >= 2) scoreCap = Math.min(scoreCap, 2.5);
+    else if (mismatchCount >= 1) scoreCap = Math.min(scoreCap, 3.5);
     if (missingCount >= 1 && realWords < 95) scoreCap = Math.min(scoreCap, 3.5);
     else if (missingCount >= 1) scoreCap = Math.min(scoreCap, 4.75);
-    if (mismatchCount >= 1) scoreCap = Math.min(scoreCap, 3.75);
   } else {
     if (realWords < 40) scoreCap = Math.min(scoreCap, 2.5);
     else if (realWords < 80) scoreCap = Math.min(scoreCap, 3.5);
+    if (mismatchCount >= 2) scoreCap = Math.min(scoreCap, 3.0);
+    else if (mismatchCount >= 1 && missingCount >= 1) scoreCap = Math.min(scoreCap, 3.5);
+    else if (mismatchCount >= 1) scoreCap = Math.min(scoreCap, 4.75);
     if (missingCount >= 2) scoreCap = Math.min(scoreCap, 3.5);
     else if (missingCount >= 1 && realWords < 110) scoreCap = Math.min(scoreCap, 3.75);
-    if (mismatchCount >= 1) scoreCap = Math.min(scoreCap, 5.25);
   }
 
   const finalScore = hasValidScore ? roundQuarterStep(Math.min(roundedScore, scoreCap)) : 0;
@@ -837,7 +847,10 @@ function normalizePartReview(raw: Record<string, unknown>, partNum: 1 | 2 | 3) {
   if (finalScore < roundedScore) {
     // Đồng bộ lại nhãn đánh giá khi trần điểm kéo bài từ Đạt B1/B2 xuống đúng mức thực tế
     if (finalScore <= 3.5 && /đạt\s*b1|đạt\s*b2|đạt\s*c1|xấp\s*xỉ/i.test(levelAssessment)) {
-      levelAssessment = "Chưa đạt B1 (bài nói còn ngắn hoặc thiếu yêu cầu trọng tâm)";
+      levelAssessment =
+        mismatchCount >= 1
+          ? "Chưa đạt B1 (nói lạc đề hoặc chưa giải quyết được yêu cầu tình huống)"
+          : "Chưa đạt B1 (bài nói còn ngắn hoặc thiếu yêu cầu trọng tâm)";
     } else if (finalScore < 6.0 && /đạt\s*b2|đạt\s*c1/i.test(levelAssessment)) {
       levelAssessment = finalBand;
     }

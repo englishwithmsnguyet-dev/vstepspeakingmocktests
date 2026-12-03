@@ -399,6 +399,7 @@
     const crit = partObj.criteria || {};
     const pronFixes = Array.isArray(partObj.pronunciation_fixes) ? partObj.pronunciation_fixes : [];
     const corrections = Array.isArray(partObj.language_corrections) ? partObj.language_corrections : [];
+    const sentenceReviews = Array.isArray(partObj.sentence_reviews) ? partObj.sentence_reviews : [];
     const ideas = Array.isArray(partObj.idea_expansions) ? partObj.idea_expansions : [];
     const revised = String(partObj.natural_spoken_version || "").trim();
 
@@ -446,6 +447,51 @@
             : ""
         }
       </div>
+
+      ${
+        sentenceReviews.length > 0
+          ? `<div class="sg-block">
+              <div class="sg-block-title">🔍 Mổ xẻ chi tiết từng câu nói — Phát âm &amp; Ngữ pháp (${sentenceReviews.length} câu)</div>
+              <div class="sg-sent-list">
+                ${sentenceReviews
+                  .map((sr, idx) => {
+                    const isGood = sr.status === "good";
+                    return `
+                  <div class="sg-sent-card ${isGood ? "good" : "needs-fix"}">
+                    <div class="sg-sent-head">
+                      <span class="sg-sent-num">Câu ${idx + 1}</span>
+                      <span class="sg-sent-status ${isGood ? "good" : "needs-fix"}">${isGood ? "✓ Câu ổn" : "🔧 Cần chỉnh"}</span>
+                    </div>
+                    ${
+                      sr.original_sentence
+                        ? `<div class="sg-sent-orig"><span class="sg-sent-lbl">🗣️ Bạn nói:</span> “${escapeHtml(sr.original_sentence)}”</div>`
+                        : ""
+                    }
+                    <div class="sg-sent-notes">
+                      <div class="sg-sent-note pron">
+                        <div class="sg-sent-note-title">🎙️ Phát âm</div>
+                        <div class="sg-sent-note-body">${escapeHtml(sr.pronunciation_note_vi || "Phát âm câu này khá rõ.")}</div>
+                      </div>
+                      <div class="sg-sent-note gram">
+                        <div class="sg-sent-note-title">📐 Ngữ pháp &amp; Từ vựng</div>
+                        <div class="sg-sent-note-body">${escapeHtml(sr.grammar_vocab_note_vi || "Ngữ pháp và cách dùng từ ổn.")}</div>
+                      </div>
+                    </div>
+                    ${
+                      sr.improved_sentence
+                        ? `<div class="sg-sent-fix">
+                            <div class="sg-sent-fix-text"><strong>✨ Câu sửa chuẩn:</strong> ${escapeHtml(sr.improved_sentence)}</div>
+                            ${renderSpeakMiniBtn(sr.improved_sentence, "Nghe câu chuẩn")}
+                          </div>`
+                        : ""
+                    }
+                  </div>`;
+                  })
+                  .join("")}
+              </div>
+            </div>`
+          : ""
+      }
 
       <div class="sg-block">
         <div class="sg-block-title">2. Chỉnh phát âm &amp; trọng âm từ cụ thể (${pronFixes.length} từ)</div>

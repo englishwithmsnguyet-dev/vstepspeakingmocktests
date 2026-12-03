@@ -397,6 +397,26 @@ const PART_REVIEW_RESPONSE_SCHEMA = {
         required: ["original", "corrected", "category", "explanation_vi"]
       }
     },
+    sentence_reviews: {
+      type: "ARRAY",
+      items: {
+        type: "OBJECT",
+        properties: {
+          original_sentence: { type: "STRING" },
+          pronunciation_note_vi: { type: "STRING" },
+          grammar_vocab_note_vi: { type: "STRING" },
+          improved_sentence: { type: "STRING" },
+          status: { type: "STRING" }
+        },
+        required: [
+          "original_sentence",
+          "pronunciation_note_vi",
+          "grammar_vocab_note_vi",
+          "improved_sentence",
+          "status"
+        ]
+      }
+    },
     idea_expansions: {
       type: "ARRAY",
       items: {
@@ -421,6 +441,7 @@ const PART_REVIEW_RESPONSE_SCHEMA = {
     "criteria",
     "pronunciation_fixes",
     "language_corrections",
+    "sentence_reviews",
     "idea_expansions",
     "natural_spoken_version"
   ]
@@ -535,9 +556,17 @@ YÊU CẦU CHẤM CHI TIẾT & RÀ SOÁT TỪNG CÂU CHO PART ${partNum}:
      * Lỗi cấu trúc câu & ngữ pháp: thiếu chủ ngữ/động từ, câu cụt ("After a busy day or feel tired" -> "after a busy day or when I feel tired"), sai trật tự từ ("I ever have been" -> "I have been"), thiếu/sai mạo từ a/an/the ("to crowded place" -> "to a crowded place", "the healthy lifestyle" -> "a healthy lifestyle"), sai chia to be hoặc sai thì rõ ràng ("When I were there, I feel" -> "When I was there, I felt").
      * Lỗi Vietlish / diễn đạt không tự nhiên hoặc sai nghĩa ("it's happy with my mind" -> "it makes me feel happy" / "it puts me in a good mood").
    - "original" PHẢI trích NGUYÊN VĂN cụm 2–12 từ xuất hiện chính xác trong "recognized_transcript" (giữ đúng từng chữ cái để hệ thống gạch đỏ/xanh trực tiếp lên bản chép); "category" chỉ nhận đúng 1 trong 3 nhãn: "Vietlish", "Từ vựng tự nhiên", hoặc "Ngữ pháp".
-5. "idea_expansions": tối đa 4 mục chỉ rõ chỗ ý tưởng còn "cụt" hoặc câu hỏi bị thí sinh bỏ sót, kèm 1–2 câu tiếng Anh mẫu chuẩn Level ${level} và nghĩa tiếng Việt.
-6. "natural_spoken_version": viết lại 1 bài nói mẫu hoàn chỉnh, tự nhiên ở chuẩn Level ${level} dựa trên CHÍNH Ý TƯỞNG GỐC của thí sinh (bổ sung ngắn gọn nếu thí sinh bỏ sót câu hỏi).
-7. Nếu file ghi âm im lặng / chỉ có tiếng ồn / không có tiếng Anh: đặt "internal_score": 0, "estimated_band": "Chưa đạt B1", nhắc nhẹ thí sinh kiểm tra micro và gợi ý cách trả lời.
+5. "sentence_reviews" (MỔ XẺ CHI TIẾT TỪNG CÂU — BẮT BUỘC):
+   - Tách toàn bộ bài nói trong "recognized_transcript" thành từng câu/ý nói hoàn chỉnh theo đúng thứ tự từ đầu đến cuối (tối đa 12 câu; gộp các lời dẫn ngắn như "Number one. Yes, I do." vào cùng câu trả lời đi kèm; không bỏ sót câu nào thí sinh đã nói!).
+   - Với MỖI CÂU, ghi rõ đủ 5 trường:
+     * "original_sentence": nguyên văn câu thí sinh đã nói trong bản chép.
+     * "pronunciation_note_vi": nhận xét cụ thể lỗi phát âm, nối âm lệch, trọng âm hoặc mất final sound gốc của riêng câu này (vd: nối "drink it" nghe thành "drink kid", đọc "often" thành "open", mất âm /s/ cuối "place"...; bỏ qua đuôi chia động từ -s/-es/-ed; nếu câu này đọc rõ ghi ngắn "Phát âm câu này khá rõ, dễ nghe.").
+     * "grammar_vocab_note_vi": chỉ rõ mọi lỗi ngữ pháp, thiếu chủ ngữ/động từ, câu cụt, sai mạo từ a/an/the, sai thì, lặp từ hoặc lỗi Vietlish của riêng câu này (nếu câu này đúng ngữ pháp & tự nhiên ghi ngắn "Ngữ pháp và cách dùng từ tự nhiên.").
+     * "improved_sentence": câu tiếng Anh sửa lại hoàn chỉnh, tự nhiên ở chuẩn Level ${level} (giữ sát ý thí sinh).
+     * "status": chỉ nhận "good" (câu đã ổn, không có lỗi đáng kể) hoặc "needs_fix" (câu có lỗi phát âm hoặc ngữ pháp/từ vựng cần chỉnh).
+6. "idea_expansions": tối đa 4 mục chỉ rõ chỗ ý tưởng còn "cụt" hoặc câu hỏi bị thí sinh bỏ sót, kèm 1–2 câu tiếng Anh mẫu chuẩn Level ${level} và nghĩa tiếng Việt.
+7. "natural_spoken_version": viết lại 1 bài nói mẫu hoàn chỉnh, tự nhiên ở chuẩn Level ${level} dựa trên CHÍNH Ý TƯỞNG GỐC của thí sinh (bổ sung ngắn gọn nếu thí sinh bỏ sót câu hỏi).
+8. Nếu file ghi âm im lặng / chỉ có tiếng ồn / không có tiếng Anh: đặt "internal_score": 0, "estimated_band": "Chưa đạt B1", nhắc nhẹ thí sinh kiểm tra micro và gợi ý cách trả lời.
 
 TRẢ VỀ DUY NHẤT MỘT JSON HỢP LỆ (không bọc markdown):
 {
@@ -566,6 +595,15 @@ TRẢ VỀ DUY NHẤT MỘT JSON HỢP LỆ (không bọc markdown):
       "corrected": "cách nói tự nhiên chuẩn Level ${level}",
       "category": "Vietlish",
       "explanation_vi": "Giải thích ngắn gọn dễ hiểu"
+    }
+  ],
+  "sentence_reviews": [
+    {
+      "original_sentence": "Nguyên văn 1 câu thí sinh đã nói",
+      "pronunciation_note_vi": "Nhận xét phát âm & nối âm của câu này",
+      "grammar_vocab_note_vi": "Nhận xét ngữ pháp, mạo từ, chia thì & Vietlish của câu này",
+      "improved_sentence": "Câu nói lại chuẩn tự nhiên ở Level ${level}",
+      "status": "needs_fix"
     }
   ],
   "idea_expansions": [
@@ -671,6 +709,22 @@ function normalizePartReview(raw: Record<string, unknown>, partNum: 1 | 2 | 3) {
         }))
     : [];
 
+  const sentenceReviews = Array.isArray(raw?.sentence_reviews)
+    ? raw.sentence_reviews
+        .map((sr: Record<string, unknown>) => ({
+          original_sentence: String(sr?.original_sentence || "").trim(),
+          pronunciation_note_vi: stripNumericScores(String(sr?.pronunciation_note_vi || "").trim()),
+          grammar_vocab_note_vi: stripNumericScores(String(sr?.grammar_vocab_note_vi || "").trim()),
+          improved_sentence: String(sr?.improved_sentence || "").trim(),
+          status: String(sr?.status || "").trim().toLowerCase() === "good" ? "good" : "needs_fix"
+        }))
+        .filter(
+          (sr: { original_sentence: string; improved_sentence: string }) =>
+            sr.original_sentence || sr.improved_sentence
+        )
+        .slice(0, 12)
+    : [];
+
   const ideaExpansions = Array.isArray(raw?.idea_expansions)
     ? raw.idea_expansions
         .map((it: Record<string, unknown>) => ({
@@ -701,6 +755,7 @@ function normalizePartReview(raw: Record<string, unknown>, partNum: 1 | 2 | 3) {
     },
     pronunciation_fixes: pronFixes,
     language_corrections: langCorrections,
+    sentence_reviews: sentenceReviews,
     idea_expansions: ideaExpansions,
     natural_spoken_version: String(raw?.natural_spoken_version || "").trim(),
     ...(raw?._meta && typeof raw._meta === "object" ? { _meta: raw._meta } : {})
@@ -724,6 +779,7 @@ function buildSkippedPartReview(partNum: 1 | 2 | 3) {
     },
     pronunciation_fixes: [],
     language_corrections: [],
+    sentence_reviews: [],
     idea_expansions: [],
     natural_spoken_version: ""
   };

@@ -497,13 +497,13 @@ function buildPartGradingPrompt(params: {
         ? `Mục tiêu Level B2 (Part 2): Trình bày mạch lạc đủ 3 phần (~170–220 từ), lập luận thuyết phục cả lý do chọn lẫn phản biện 2 lựa chọn còn lại, dùng collocations tự nhiên.`
         : `Mục tiêu Level B1 (Part 2): Trình bày đủ 3 phần (~120–165 từ) với 2 lý do chọn dễ hiểu và lý do bỏ 2 phương án còn lại. Nếu diễn đạt đơn giản nhưng rõ ý, đúng bố cục thì khen ngợi và giữ nguyên ý.`;
   } else {
-    partLabel = "VSTEP Speaking Part 3 (Topic Development — phát triển chủ đề theo sơ đồ 3 ý gợi ý + ý riêng + trả lời câu hỏi mở rộng, tối đa 4 phút nói)";
+    partLabel = "VSTEP Speaking Part 3 (Topic Development — phát triển chủ đề theo sơ đồ 3 ý gợi ý + trả lời câu hỏi mở rộng, tối đa 4 phút nói)";
     structureGuide =
-      "Bố cục chuẩn Part 3: Mở bài (giới thiệu chủ đề & quan điểm) → Thân bài (triển khai 3 ý gợi ý trên sơ đồ có giải thích/ví dụ + bổ sung ít nhất 1 ý riêng [your own idea]) → Kết bài → Trả lời câu hỏi mở rộng (Follow-up questions).";
+      "Bố cục chuẩn Part 3: Mở bài (giới thiệu chủ đề & quan điểm) → Thân bài (triển khai đủ 3 ý gợi ý trên sơ đồ có giải thích/ví dụ) → Kết bài → Trả lời câu hỏi mở rộng (Follow-up questions). LƯU Ý QUAN TRỌNG: Nhánh [your own idea] KHÔNG BẮT BUỘC phải có — nếu thí sinh chỉ nói đủ 3 ý gợi ý trên sơ đồ mà không thêm ý riêng thì vẫn đạt tối đa điểm bố cục, TUYỆT ĐỐI KHÔNG trừ điểm hay đánh dấu 'Bỏ sót ý riêng'.";
     levelGuidance =
       level === "B2"
-        ? `Mục tiêu Level B2 (Part 3): Phát triển đầy đủ các nhánh sơ đồ và ý riêng (~200–280 từ) với dẫn chứng thuyết phục, chuyển ý tự nhiên và trả lời rõ các câu hỏi mở rộng.`
-        : `Mục tiêu Level B1 (Part 3): Triển khai được các ý gợi ý chính trên sơ đồ (mỗi ý 1–2 câu giải thích/ví dụ đơn giản) kèm ý riêng và kết luận rõ ràng (~140–190 từ). Không ép từ vựng hàn lâm C1.`;
+        ? `Mục tiêu Level B2 (Part 3): Phát triển đầy đủ 3 nhánh gợi ý trên sơ đồ (~200–280 từ) với dẫn chứng thuyết phục, chuyển ý tự nhiên và trả lời rõ các câu hỏi mở rộng (ý riêng [your own idea] chỉ là phần cộng điểm khuyến khích nếu có, không bắt buộc).`
+        : `Mục tiêu Level B1 (Part 3): Triển khai được 3 ý gợi ý chính trên sơ đồ (mỗi ý 1–2 câu giải thích/ví dụ đơn giản) và kết luận rõ ràng (~140–190 từ). Không bắt buộc thêm ý riêng ngoài sơ đồ và không ép từ vựng hàn lâm C1.`;
   }
 
   return `Bạn là giám khảo và giáo viên luyện thi VSTEP Speaking tận tâm, giàu kinh nghiệm dạy học viên Việt Nam.
@@ -586,9 +586,9 @@ YÊU CẦU CHẤM CHI TIẾT & ĐỐI CHIẾU SÁT ĐỀ BÀI CHO PART ${partNum
    - Liệt kê lần lượt từng yêu cầu cụ thể có trong đề bài Part ${partNum} đang chấm:
      * Nếu Part 1: liệt kê đủ từng câu hỏi trong cả 2 chủ đề (tối đa 6 câu) + kiểm tra xem thí sinh trả lời đúng trọng tâm (When/Where/Why...), lệch câu hỏi hay bỏ sót.
      * Nếu Part 2: liệt kê 3 mục (Chọn 1 trong 3 phương án + nêu lý do chọn; Phản biện 2 phương án còn lại; Đúng từ khóa/bối cảnh tình huống).
-     * Nếu Part 3: liệt kê 6 mục (Đúng dạng đề — vd hỏi *factors/reasons/ways* hay *benefits*; 3 nhánh gợi ý trên sơ đồ; Ý riêng [your own idea]; Các câu Follow-up).
+     * Nếu Part 3: liệt kê 5 mục (Đúng dạng đề — vd hỏi *factors/reasons/ways* hay *benefits*; 3 nhánh gợi ý trên sơ đồ; Các câu Follow-up). KHÔNG tạo mục kiểm tra "Ý riêng (Your own idea)" và KHÔNG đánh dấu thiếu ý riêng vì nhánh này không bắt buộc!
    - Mỗi mục trả về: "item_vi" (tên ngắn gọn yêu cầu đề), "status" (chỉ nhận "covered" = Đúng đề/Đã nói, "mismatch" = Lệch dạng đề/Trả lời nhầm ý, hoặc "missing" = Bỏ sót), "note_vi" (nhận xét ngắn gọn 1 câu).
-7. "idea_expansions": tối đa 4 mục chỉ rõ chỗ ý tưởng còn "cụt" hoặc câu hỏi/nhánh sơ đồ bị thí sinh bỏ sót, kèm 1–2 câu tiếng Anh mẫu chuẩn Level ${level} và nghĩa tiếng Việt.
+7. "idea_expansions": tối đa 4 mục chỉ rõ chỗ ý tưởng còn "cụt" hoặc câu hỏi/nhánh sơ đồ chính bị thí sinh bỏ sót (KHÔNG yêu cầu hay nhắc thiếu "Ý riêng [your own idea]" ở Part 3), kèm 1–2 câu tiếng Anh mẫu chuẩn Level ${level} và nghĩa tiếng Việt.
 8. "natural_spoken_version": viết lại 1 bài nói mẫu hoàn chỉnh, đúng chuẩn dạng đề bài (đúng *factors/reasons/ways/benefits* như đề yêu cầu), tự nhiên ở chuẩn Level ${level} dựa trên CHÍNH Ý TƯỞNG GỐC của thí sinh.
 9. Nếu file ghi âm im lặng / chỉ có tiếng ồn / không có tiếng Anh: đặt "internal_score": 0, "estimated_band": "Chưa đạt B1", nhắc nhẹ thí sinh kiểm tra micro và gợi ý cách trả lời.
 
@@ -767,7 +767,14 @@ function normalizePartReview(raw: Record<string, unknown>, partNum: 1 | 2 | 3) {
             note_vi: stripNumericScores(String(pc?.note_vi || "").trim())
           };
         })
-        .filter((pc: { item_vi: string; note_vi: string }) => pc.item_vi || pc.note_vi)
+        .filter((pc: { item_vi: string; status: string; note_vi: string }) => {
+          if (!pc.item_vi && !pc.note_vi) return false;
+          // [your own idea] không bắt buộc ở Part 3 -> không bao giờ hiển thị cảnh báo thiếu/bỏ sót
+          if (partNum === 3 && pc.status === "missing" && /ý riêng|your own idea/i.test(`${pc.item_vi} ${pc.note_vi}`)) {
+            return false;
+          }
+          return true;
+        })
         .slice(0, 10)
     : [];
 

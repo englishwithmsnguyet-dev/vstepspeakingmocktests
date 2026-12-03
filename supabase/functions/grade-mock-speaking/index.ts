@@ -321,7 +321,8 @@ function extractOutermostJsonObject(text: string): string {
 }
 
 function parseModelJson(rawText: string) {
-  const trimmed = String(rawText || "").trim();
+  const withoutThink = String(rawText || "").replace(/<think>[\s\S]*?<\/think>/gi, " ").trim();
+  const trimmed = withoutThink.trim();
   const unfenced = trimmed
     .replace(/^```json\s*/i, "")
     .replace(/^```\s*/i, "")
@@ -533,7 +534,8 @@ ${
 ${
   params.transcriptLocked
     ? `- BẢN CHÉP CHUẨN Ở TRÊN ĐÃ ĐƯỢC XÁC THỰC CHÍNH XÁC (từ Giáo viên hoặc hệ thống nhận diện giọng nói chuẩn). HÃY GIỮ NGUYÊN 100% nội dung bản chép này cho trường "recognized_transcript" và trích dẫn ĐÚNG NGUYÊN VĂN cụm từ trong bản chép này vào trường "original" của "language_corrections" (KHÔNG tự viết lại, KHÔNG đổi từ hay cắt bớt bản chép). Dùng file ghi âm đính kèm để đánh giá trực tiếp PHÁT ÂM, FINAL SOUND, NGỮ ĐIỆU và NHỊP NÓI.`
-    : `- BẢN CHÉP NHÁP Ở TRÊN CÓ THỂ CÒN SÓT MỘT SỐ TỪ ở những đoạn học viên nói nhỏ, nói nhanh hoặc nghỉ lấy hơi. Hãy NGHE LẠI TOÀN BỘ FILE GHI ÂM từ 0:00 đến giây cuối cùng để kiểm tra và BỔ SUNG ĐẦY ĐỦ mọi từ/câu thực tế học viên đã nói (đặc biệt thay các chỗ "[...]" bằng đúng từ nghe được) vào trường "recognized_transcript" (chỉ thêm dấu chấm/phẩy tối thiểu cho dễ đọc, TUYỆT ĐỐI KHÔNG sửa lỗi ngữ pháp hay tự bịa thêm câu mà học viên không nói).`
+    : `- BẢN CHÉP NHÁP Ở TRÊN ĐƯỢC TẠO TỪ HỆ THỐNG NHẬN DIỆN GIỌNG NÓI TỰ ĐỘNG (ASR), có thể còn sót chữ ở đoạn nói nhỏ hoặc nghe nhầm từ phát âm giọng Việt. Hãy NGHE LẠI TOÀN BỘ FILE GHI ÂM từ 0:00 đến giây cuối cùng để kiểm tra và BỔ SUNG ĐẦY ĐỦ mọi từ/câu thực tế học viên đã nói vào trường "recognized_transcript" (chỉ thêm dấu chấm/phẩy tối thiểu cho dễ đọc, TUYỆT ĐỐI KHÔNG sửa lỗi ngữ pháp hay tự bịa thêm câu mà học viên không nói).
+- LƯU Ý CỰC KỲ QUAN TRỌNG KHI SỬA BẢN CHÉP: Nếu trong file ghi âm bạn nghe RÕ thí sinh thực sự nói nhầm sang từ/chủ đề khác (ví dụ thí sinh thực sự nói "I drink coffee and tea" dù đề hỏi "green tea") thì PHẢI GIỮ NGUYÊN chữ "coffee" đó trong "recognized_transcript" để bắt lỗi lạc đề ở phần nhận xét (TUYỆT ĐỐI KHÔNG tự đổi "coffee" thành "green tea" thay cho thí sinh). Đồng thời TUYỆT ĐỐI CẤM điền thêm từ cho mượt câu hoặc ghép chữ từ câu cuối lên câu đầu khi học viên đang nói ngập ngừng. Chỉ sửa lại khi nghe trực tiếp thấy thí sinh nói đúng từ đó nhưng máy ASR bị nghe nhầm âm.`
 }`
 }
 - TUYỆT ĐỐI KHÔNG tự bịa thêm câu nói hay ý tưởng mà thí sinh không nói! Mọi nhận xét, cụm trích dẫn "original" trong "language_corrections", và từ cần chỉnh trong "pronunciation_fixes" PHẢI xuất phát 100% từ bài nói thực tế của thí sinh trong file ghi âm.
@@ -1397,10 +1399,10 @@ async function transcribeWithGroqWhisper(params: {
             const compRatio = Number(seg?.compression_ratio ?? 1);
             const isKnownPhantom = WHISPER_SILENCE_HALLUCINATIONS.some(rx => rx.test(segText));
             if (isKnownPhantom) continue;
-            // Loại các đoạn Whisper bịa chữ trong khoảng im lặng / tiếng ồn lớp học / lặp vô hạn
-            if (noSpeech > 0.58) continue;
-            if (compRatio > 2.2) continue;
-            if (avgLogProb < -1.2 && noSpeech > 0.35) continue;
+            // Nới nhẹ ngưỡng im lặng để KHÔNG làm mất câu mở đầu nói khẽ/ngắt quãng (vd 0:05-0:11) nhưng vẫn chặn đoạn ồn rỗng/lặp vô hạn
+            if (noSpeech > 0.82) continue;
+            if (compRatio > 2.4) continue;
+            if (avgLogProb < -1.6 && noSpeech > 0.6) continue;
             kept.push(segText);
             const tStart = formatSecMmSs(Number(seg?.start ?? 0));
             const tEnd = formatSecMmSs(Number(seg?.end ?? 0));
@@ -1433,6 +1435,91 @@ async function transcribeWithGroqWhisper(params: {
   return { ok: false, error: lastErr };
 }
 
+async function callGroqChatJsonGrade(params: {
+  groqApiKeys: string[];
+  promptText: string;
+}): Promise<
+  | { ok: true; parsed: Record<string, unknown>; modelUsed: string }
+  | { ok: false; status: number; error: string }
+> {
+  if (!params.groqApiKeys || params.groqApiKeys.length === 0) {
+    return { ok: false, status: 500, error: "Chưa cấu hình GROQ_API_KEY." };
+  }
+
+  const groqTextModels = [
+    "llama-3.3-70b-versatile",
+    "openai/gpt-oss-120b",
+    "qwen/qwen3-32b",
+    "llama-3.1-8b-instant"
+  ];
+  let lastStatus = 502;
+  let lastErr = "Groq LLM không phản hồi.";
+
+  for (const apiKey of params.groqApiKeys.slice(0, 2)) {
+    for (const modelName of groqTextModels) {
+      for (let attempt = 0; attempt < 2; attempt++) {
+        try {
+          const promptForAttempt =
+            attempt === 0
+              ? params.promptText
+              : `${params.promptText}\n\nLƯU Ý BẮT BUỘC: Trả về ĐÚNG 1 đối tượng JSON chuẩn RFC 8259, đầy đủ mọi trường theo cấu trúc trên, không bọc markdown.`;
+          const res = await fetch("https://api.groq.com/openai/v1/chat/completions", {
+            method: "POST",
+            headers: {
+              Authorization: `Bearer ${apiKey}`,
+              "Content-Type": "application/json"
+            },
+            body: JSON.stringify({
+              model: modelName,
+              messages: [
+                {
+                  role: "system",
+                  content:
+                    "You are a VSTEP English Speaking examiner for Vietnamese students. Respond strictly with ONE valid RFC 8259 JSON object matching every required field, with no markdown code fences or extra text."
+                },
+                {
+                  role: "user",
+                  content: promptForAttempt
+                }
+              ],
+              temperature: attempt === 0 ? 0.2 : 0.0,
+              max_tokens: 3400,
+              response_format: { type: "json_object" }
+            }),
+            signal: AbortSignal.timeout(45000)
+          });
+
+          if (!res.ok) {
+            lastStatus = res.status;
+            const errTxt = (await res.text().catch(() => "")).slice(0, 180);
+            lastErr = `Groq ${modelName} (${res.status}): ${errTxt}`;
+            // 401/403 -> key hỏng, đổi key; 413/429/400/404 -> thử model tiếp theo
+            break;
+          }
+
+          const data = await res.json().catch(() => ({}));
+          const rawContent = String(data?.choices?.[0]?.message?.content || "").trim();
+          const candidate = parseModelJson(rawContent);
+          if (candidate && typeof candidate === "object" && !Array.isArray(candidate)) {
+            return {
+              ok: true,
+              parsed: candidate as Record<string, unknown>,
+              modelUsed: `groq:${modelName}`
+            };
+          }
+          lastErr = `Groq ${modelName} trả về JSON không hợp lệ.`;
+        } catch (err) {
+          lastStatus = 502;
+          lastErr = err instanceof Error ? err.message : "Lỗi kết nối Groq LLM.";
+        }
+      }
+      if (lastStatus === 401 || lastStatus === 403) break;
+    }
+  }
+
+  return { ok: false, status: lastStatus, error: lastErr };
+}
+
 async function callGeminiAudioGradeWithSingleKey(params: {
   geminiApiKey: string;
   deepgramApiKeys: string[];
@@ -1443,6 +1530,10 @@ async function callGeminiAudioGradeWithSingleKey(params: {
   promptText: string;
   durationSec?: number;
   overrideTranscript?: string;
+  precomputedWhisper?:
+    | { ok: true; transcript: string; timestampedDraft: string; isSilent: boolean; modelUsed: string }
+    | { ok: false; error: string }
+    | null;
   buildGradingPrompt: (verifiedTranscript: string, transcriptLocked: boolean, textOnlyOverride: boolean) => string;
 }) {
   const cleanOverrideEarly = String(params.overrideTranscript || "").replace(/\s{2,}/g, " ").trim();
@@ -1468,30 +1559,36 @@ async function callGeminiAudioGradeWithSingleKey(params: {
     "gemini-2.0-flash-lite",
     "gemini-2.0-flash-exp",
     "gemini-1.5-flash",
-    "gemini-1.5-pro"
+    "gemini-1.5-pro",
+    "gemini-2.5-pro"
   ]);
-  // Ưu tiên cao nhất cho Gemini 2.5 Pro & 2.5 Flash (bản đầy đủ nghe hiểu giọng Việt + ngữ cảnh VSTEP tốt nhất!)
+  // Tránh gemini-2.5-pro trên gói miễn phí (quota = 0, gây 429 tức thì); dùng Flash & Flash-Lite đa luồng
   const proAudioModels = Array.from(
     new Set([
-      "gemini-2.5-pro",
       "gemini-2.5-flash",
+      "gemini-2.5-flash-lite",
       "gemini-3.5-flash",
-      "gemini-3-flash-preview"
+      "gemini-3.5-flash-lite",
+      "gemini-flash-latest"
     ])
   ).filter(m => Boolean(m) && !RETIRED_MODELS.has(m));
 
   const fallbackModels = Array.from(
     new Set([
-      "gemini-2.5-pro",
       "gemini-2.5-flash",
+      "gemini-2.5-flash-lite",
       "gemini-3.5-flash",
-      "gemini-3-flash-preview",
+      "gemini-3.5-flash-lite",
       params.geminiModel,
-      "gemini-3.5-flash-lite"
+      "gemini-flash-latest",
+      "gemini-flash-lite-latest"
     ])
   )
     .filter(m => Boolean(m) && !RETIRED_MODELS.has(m))
-    .slice(0, 6);
+    .slice(0, 7);
+
+  let keyQuotaDead = false;
+  let lastQuotaError = "";
 
   const callModel = async (
     parts: Array<Record<string, unknown>>,
@@ -1501,6 +1598,13 @@ async function callGeminiAudioGradeWithSingleKey(params: {
     thinkingBudget: number | null = null,
     modelList: string[] = fallbackModels
   ) => {
+    if (keyQuotaDead) {
+      return {
+        ok: false as const,
+        status: 429,
+        error: lastQuotaError || "Gemini API lỗi (429): Hết hạn mức miễn phí trên API key này."
+      };
+    }
     const errors: Array<{ model: string; status: number; detail: string }> = [];
     for (const modelName of modelList) {
       const endpoint = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(modelName)}:generateContent?key=${encodeURIComponent(params.geminiApiKey)}`;
@@ -1573,10 +1677,15 @@ async function callGeminiAudioGradeWithSingleKey(params: {
 
     const primary = errors.find(e => e.status !== 404) || errors[0] || { model: params.geminiModel, status: 500, detail: "" };
     const summary = errors.map(e => `${e.model}:${e.status}`).join(", ");
+    const errMsg = `Gemini API lỗi (${primary.status}): ${primary.detail || summary}`;
+    if (primary.status === 429) {
+      keyQuotaDead = true;
+      lastQuotaError = errMsg;
+    }
     return {
       ok: false as const,
       status: primary.status,
-      error: `Gemini API lỗi (${primary.status}): ${primary.detail || summary}`
+      error: errMsg
     };
   };
 
@@ -1631,90 +1740,18 @@ async function callGeminiAudioGradeWithSingleKey(params: {
       }
     }
 
-    // ƯU TIÊN 2: GEMINI 2.5 PRO / 2.5 FLASH MULTIMODAL NGHE TRỰC TIẾP (CHUẨN NHẤT VỚI PHÒNG ỒN & GIỌNG VIỆT)
-    if (!isTranscriptLocked && uploaded) {
-      const proTranscribePrompt =
-        "You are a world-class verbatim English speech-to-text transcriber specialized in Vietnamese students taking VSTEP Speaking exams in noisy/reverberant classrooms.\n\n" +
-        contextSection +
-        "STRICT TRANSCRIPTION RULES:\n" +
-        "1. Listen carefully to the ENTIRE attached audio recording from 0:00 to the VERY LAST SECOND.\n" +
-        "2. COMPLETELY IGNORE classroom reverb/background noise, breathing, sniffling, silent thinking pauses (5–30 seconds), and any Vietnamese chatter from the student or people nearby.\n" +
-        "3. Transcribe ONLY the main student's ACTUAL SPOKEN ENGLISH WORDS in chronological order.\n" +
-        "4. Use the audio acoustics TOGETHER with the VSTEP exam topic context above to decode heavy Vietnamese-accented English accurately (for example: dropped final consonants or vowel shifts like 'bus service', 'reduce traffic jam', 'air conditioning', 'air pollution', 'game show', 'watch alone', 'traveled by bus', 'very cheap', 'fuel and parking', 'company president') — NEVER output nonsensical phonetic guesses like 'five things', 'radio traffic jam', 'calamity reason', 'several papers', or 'very straight'.\n" +
-        "5. PRESERVE the student's real grammar mistakes, missing articles/prepositions/endings, hesitations, and exact phrasing verbatim. Pay close attention to negatives ('wouldn't' vs 'would', 'don't' vs 'do', 'not'). NEVER rewrite their sentences into polished English and NEVER invent sentences not spoken in the audio.\n" +
-        "6. Output ONLY the clean plain English transcript text (no timestamps, no labels, no markdown, no commentary). Omit filler 'uh/um' when they disrupt readability.\n" +
-        "7. ONLY output NO_AUDIBLE_SPEECH if the entire audio has zero spoken English from start to finish.";
-
-      const proStep1 = await callModel(
-        [
-          { fileData: { mimeType: uploaded.mimeType, fileUri: uploaded.fileUri } },
-          { text: proTranscribePrompt }
-        ],
-        0.0,
-        false,
-        false,
-        512,
-        proAudioModels
-      );
-
-      if (proStep1.ok) {
-        const proCheck = checkTranscriptMeaningful(proStep1.rawText);
-        if (
-          !proCheck.unintelligible &&
-          !isRepetitionLoopHallucination(proCheck.cleaned) &&
-          !WHISPER_SILENCE_HALLUCINATIONS.some(rx => rx.test(proCheck.cleaned))
-        ) {
-          step1Model = proStep1.modelUsed;
-          transcriptCheck = proCheck;
-          isTranscriptLocked = true;
-        }
-        // Nếu bản nghe lượt 1 còn quá thưa trên file dài -> nghe lại 1 lượt với Pro/Flash và giữ bản đầy đủ hơn
-        if (
-          (transcriptCheck.unintelligible && uploaded.sizeBytes > 20000) ||
-          isSuspiciouslySparse(transcriptCheck.wordCount)
-        ) {
-          const retryPrompt =
-            contextSection +
-            "Listen again carefully to the ENTIRE attached audio file from 0:00 to the very last second. Ignore classroom noise, sniffling, Vietnamese background talk, and long pauses. Transcribe EVERY spoken English word by the main student verbatim using the exam topic context to decode heavy Vietnamese accent accurately. Output ONLY plain English transcript text.";
-          const proRetry = await callModel(
-            [
-              { fileData: { mimeType: uploaded.mimeType, fileUri: uploaded.fileUri } },
-              { text: retryPrompt }
-            ],
-            0.1,
-            false,
-            false,
-            256,
-            proAudioModels
-          );
-          if (proRetry.ok) {
-            const retryCheck = checkTranscriptMeaningful(proRetry.rawText);
-            if (
-              !retryCheck.unintelligible &&
-              !isRepetitionLoopHallucination(retryCheck.cleaned) &&
-              retryCheck.wordCount > transcriptCheck.wordCount
-            ) {
-              step1Model = `${proRetry.modelUsed}:retry`;
-              transcriptCheck = retryCheck;
-              isTranscriptLocked = true;
-            }
-          }
-        }
-      } else {
-        lastStep1Err = proStep1;
-      }
-    }
-
-    // ƯU TIÊN 3: GROQ WHISPER LARGE V3 (MIỄN PHÍ — NGHE GIỌNG NHỎ & PHÒNG ỒN RẤT TỐT)
-    // Không khoá cứng bản thô của Whisper: giữ timestampedDraft để Gemini nghe đối chiếu với đề thi,
-    // tránh Whisper nghe nhầm từ khoá đề (vd: "drink green tea" -> "ring the coffee machine").
+    // ƯU TIÊN 2: GROQ WHISPER LARGE V3 (CHẠY TRƯỚC ĐỂ TIẾT KIỆM 67% QUOTA GEMINI + NGHE RẤT TỐT FILE DÀI PHÒNG ỒN)
+    // Khi Groq Whisper đã nghe đủ ý -> đưa thẳng sang Bước 2 (Gemini nghe Audio + đối chiếu bản chép để chấm & rà lại 1 lượt duy nhất!)
     let whisperTimedDraft = "";
     if (!isTranscriptLocked && params.groqApiKeys && params.groqApiKeys.length > 0 && params.signedAudioUrl) {
-      const groqRes = await transcribeWithGroqWhisper({
-        groqApiKeys: params.groqApiKeys,
-        signedAudioUrl: params.signedAudioUrl,
-        promptText: params.promptText
-      });
+      const groqRes =
+        params.precomputedWhisper !== undefined && params.precomputedWhisper !== null
+          ? params.precomputedWhisper
+          : await transcribeWithGroqWhisper({
+              groqApiKeys: params.groqApiKeys,
+              signedAudioUrl: params.signedAudioUrl,
+              promptText: params.promptText
+            });
       if (groqRes.ok && !groqRes.isSilent && countRealWords(groqRes.transcript) >= 2) {
         const gCheck = checkTranscriptMeaningful(groqRes.transcript);
         if (!gCheck.unintelligible && !isRepetitionLoopHallucination(gCheck.cleaned)) {
@@ -1725,7 +1762,7 @@ async function callGeminiAudioGradeWithSingleKey(params: {
       }
     }
 
-    // ƯU TIÊN 4: DEEPGRAM NOVA-3 (CHỈ CHẠY KHI CHƯA CÓ WHISPER HOẶC WHISPER QUÁ THƯA CHỮ)
+    // ƯU TIÊN 3: DEEPGRAM NOVA-3 (CHỈ CHẠY KHI CHƯA CÓ WHISPER HOẶC WHISPER QUÁ THƯA CHỮ)
     if (
       !isTranscriptLocked &&
       (transcriptCheck.unintelligible || isSuspiciouslySparse(transcriptCheck.wordCount)) &&
@@ -1758,27 +1795,26 @@ async function callGeminiAudioGradeWithSingleKey(params: {
       }
     }
 
-    // ƯU TIÊN 5: GEMINI VERIFICATION (ĐỐI CHIẾU BẢN NHÁP WHISPER VỚI FILE AUDIO + ĐỀ THI VSTEP)
-    // Khi Groq Whisper đã nghe được khung bài nói -> Gemini nghe lại audio + kiểm tra đề thi để sửa
-    // các chỗ Whisper nghe lệch âm tiếng Việt (như "coffee machine" -> "green tea") mà vẫn giữ đủ mọi câu!
+    // ƯU TIÊN 4: GEMINI AUDIO TRANSCRIPTION (CHỈ CHẠY KHI WHISPER & DEEPGRAM CHƯA NGHE ĐƯỢC HOẶC QUÁ THƯA)
     if (
       !isTranscriptLocked &&
-      (whisperTimedDraft || transcriptCheck.unintelligible || isSuspiciouslySparse(transcriptCheck.wordCount)) &&
-      uploaded
+      (transcriptCheck.unintelligible || isSuspiciouslySparse(transcriptCheck.wordCount)) &&
+      uploaded &&
+      !keyQuotaDead
     ) {
       const draftToVerify = whisperTimedDraft || (!transcriptCheck.unintelligible ? transcriptCheck.cleaned : "");
       const anchorSection = draftToVerify
-        ? `ROUGH ACOUSTIC ASR DRAFT (has good coverage across the recording, BUT ASR lacked full VSTEP topic context and may mishear Vietnamese-accented words — e.g. hearing 'drink green tea' as 'ring the coffee machine', 'often' as 'open', or 'helps' as 'says'):\n"""\n${draftToVerify.slice(0, 2600)}\n"""\n\n`
+        ? `ROUGH ACOUSTIC ASR DRAFT (ASR may have missed quiet speech or misheard Vietnamese-accented words):\n"""\n${draftToVerify.slice(0, 2600)}\n"""\n\n`
         : "";
       const fallbackPrompt =
-        "You are a verbatim English speech-to-text verifier specialized in Vietnamese VSTEP Speaking exams.\n\n" +
+        "You are a world-class verbatim English speech-to-text transcriber specialized in Vietnamese VSTEP Speaking exams in noisy classrooms.\n\n" +
         contextSection +
         anchorSection +
-        "STRICT VERIFICATION RULES:\n" +
-        "1. Listen to the ENTIRE attached audio from 0:00 to the end and verify the ASR draft above line by line.\n" +
-        "2. Keep ALL spoken English content from the student in chronological order (do NOT drop quiet sections that the ASR draft captured, and do NOT invent answers not spoken in the audio).\n" +
-        "3. Fix obvious acoustic mishearings/nonsense in the ASR draft by listening to the audio together with the VSTEP topic context (for example, if the topic is 'green tea' and ASR guessed 'coffee machine' or 'ring ring', write what the student actually said like 'drink green tea').\n" +
-        "4. Preserve the student's real grammar mistakes, missing articles/prepositions, and hesitations verbatim.\n" +
+        "STRICT TRANSCRIPTION RULES:\n" +
+        "1. Listen carefully to the ENTIRE attached audio from 0:00 to the VERY LAST SECOND.\n" +
+        "2. Transcribe ONLY the main student's ACTUAL SPOKEN ENGLISH WORDS in chronological order. Keep ALL quiet sections captured by the ASR draft.\n" +
+        "3. CRITICAL: If the student genuinely spoke an off-topic English word in the audio (e.g. actually saying 'I drink coffee and tea' when the prompt asks about 'green tea'), KEEP 'coffee' verbatim! ONLY fix mangled acoustic nonsense when the audio clearly matches a topic word.\n" +
+        "4. Preserve real grammar mistakes, missing articles/prepositions, and hesitations verbatim. NEVER invent sentences not spoken.\n" +
         "5. Output ONLY clean plain English transcript text (no timestamps, no commentary) or NO_AUDIBLE_SPEECH.";
 
       const fbRes = await callModel(
@@ -1789,14 +1825,14 @@ async function callGeminiAudioGradeWithSingleKey(params: {
         0.0,
         false,
         false,
-        512,
-        fallbackModels
+        256,
+        proAudioModels
       );
       if (fbRes.ok) {
         const fbCheck = checkTranscriptMeaningful(fbRes.rawText);
         const minAcceptableWords = whisperTimedDraft
           ? Math.max(4, Math.floor(transcriptCheck.wordCount * 0.65))
-          : transcriptCheck.wordCount + 1;
+          : Math.max(2, transcriptCheck.wordCount + 1);
         if (
           !fbCheck.unintelligible &&
           !isRepetitionLoopHallucination(fbCheck.cleaned) &&
@@ -1860,7 +1896,7 @@ async function callGeminiAudioGradeWithSingleKey(params: {
           ? gradingPrompt
           : `${gradingPrompt}\n\nLƯU Ý BẮT BUỘC: Trả về ĐÚNG 1 đối tượng JSON chuẩn RFC 8259, không có dấu phẩy thừa trước } hoặc ], mọi chuỗi phải escape dấu ngoặc kép đúng chuẩn.`;
       // Giới hạn thinkingBudget hợp lý để rà soát kỹ từng câu mà không bị timeout
-      const step2ThinkingBudget = attempt === 0 ? 1024 : 0;
+      const step2ThinkingBudget = attempt === 0 ? 512 : 0;
       const step2Parts: Array<Record<string, unknown>> = uploaded
         ? [
             { fileData: { mimeType: uploaded.mimeType, fileUri: uploaded.fileUri } },
@@ -1875,7 +1911,14 @@ async function callGeminiAudioGradeWithSingleKey(params: {
         step2ThinkingBudget
       );
 
-      if (!step2.ok) return step2;
+      if (!step2.ok) {
+        return {
+          ...step2,
+          partialTranscript: verifiedTranscript,
+          partialStep1Model: step1Model,
+          dgDiagErr
+        };
+      }
 
       try {
         const candidate = parseModelJson(step2.rawText);
@@ -1894,12 +1937,14 @@ async function callGeminiAudioGradeWithSingleKey(params: {
       return {
         ok: false as const,
         status: 502,
-        error: `AI trả về JSON chưa hợp lệ (${lastParseErr}). Vui lòng bấm chấm lại.`
+        error: `AI trả về JSON chưa hợp lệ (${lastParseErr}). Vui lòng bấm chấm lại.`,
+        partialTranscript: verifiedTranscript,
+        partialStep1Model: step1Model,
+        dgDiagErr
       };
     }
 
-    // Nếu bản chép đến từ Giáo viên (teacher:override) hoặc Deepgram Nova-3 (deepgram:nova-3),
-    // KHÓA CỨNG bản chép đó để model chấm bài (vd: gemini-3.5-flash-lite) KHÔNG được ghi đè làm sai chữ!
+    // Nếu bản chép đến từ Giáo viên (teacher:override) hoặc Deepgram chuẩn -> giữ nguyên; ngược lại giữ bản đã rà khớp âm thanh
     const step2Transcript = String(parsed.recognized_transcript || "").trim();
     const step2WordCount = countRealWords(step2Transcript);
     const step1Gaps = (verifiedTranscript.match(/\[\.\.\.\]/g) || []).length;
@@ -1912,7 +1957,7 @@ async function callGeminiAudioGradeWithSingleKey(params: {
 
     const finalTranscript = isTranscriptLocked
       ? verifiedTranscript
-      : step2LooksValid && (step2WordCount > step1WordCount || step2Gaps < step1Gaps)
+      : step2LooksValid && (step2WordCount >= Math.floor(step1WordCount * 0.92) || step2Gaps < step1Gaps)
         ? step2Transcript
         : verifiedTranscript;
 
@@ -1948,14 +1993,44 @@ async function callGeminiAudioGradeStreaming(params: {
   overrideTranscript?: string;
   buildGradingPrompt: (verifiedTranscript: string, transcriptLocked: boolean, textOnlyOverride: boolean) => string;
 }) {
+  const cleanOverride = String(params.overrideTranscript || "").replace(/\s{2,}/g, " ").trim();
+  const hasOverride = Boolean(cleanOverride && countRealWords(cleanOverride) >= 2);
+
+  // Chạy Groq Whisper 1 lần dùng chung trước khi gọi Gemini để tránh chép lời lặp lại và sẵn sàng dự phòng khi Gemini 429
+  let precomputedWhisper:
+    | { ok: true; transcript: string; timestampedDraft: string; isSilent: boolean; modelUsed: string }
+    | { ok: false; error: string }
+    | null = null;
+  if (!hasOverride && params.groqApiKeys && params.groqApiKeys.length > 0 && params.signedAudioUrl) {
+    precomputedWhisper = await transcribeWithGroqWhisper({
+      groqApiKeys: params.groqApiKeys,
+      signedAudioUrl: params.signedAudioUrl,
+      promptText: params.promptText
+    });
+  }
+
+  let savedTranscript =
+    hasOverride
+      ? cleanOverride
+      : precomputedWhisper && precomputedWhisper.ok && !precomputedWhisper.isSilent
+        ? precomputedWhisper.transcript
+        : "";
+  let savedStep1Model =
+    hasOverride
+      ? "teacher:override"
+      : precomputedWhisper && precomputedWhisper.ok && !precomputedWhisper.isSilent
+        ? precomputedWhisper.modelUsed
+        : "";
+  let savedDgErr = "";
+
   let lastErr: { ok: false; status: number; error: string } = {
     ok: false,
     status: 500,
     error: "Chưa cấu hình GEMINI_API_KEY."
   };
 
-  // Thử tối đa 3 key mỗi lượt gọi để đảm bảo thời gian thực thi gọn nhẹ
-  const keysToTry = params.geminiApiKeys.slice(0, 3);
+  // Thử tối đa 2 Gemini API key để giữ thời gian phản hồi gọn nhẹ
+  const keysToTry = params.geminiApiKeys.slice(0, 2);
   for (let idx = 0; idx < keysToTry.length; idx++) {
     const key = keysToTry[idx];
     const res = await callGeminiAudioGradeWithSingleKey({
@@ -1968,11 +2043,102 @@ async function callGeminiAudioGradeStreaming(params: {
       promptText: params.promptText,
       durationSec: params.durationSec,
       overrideTranscript: params.overrideTranscript,
+      precomputedWhisper,
       buildGradingPrompt: params.buildGradingPrompt
     });
     if (res.ok) return res;
-    lastErr = res;
+
+    const partialT = String((res as Record<string, unknown>).partialTranscript || "").trim();
+    if (countRealWords(partialT) > countRealWords(savedTranscript)) {
+      savedTranscript = partialT;
+      savedStep1Model = String((res as Record<string, unknown>).partialStep1Model || savedStep1Model || "").trim();
+    }
+    if ((res as Record<string, unknown>).dgDiagErr) {
+      savedDgErr = String((res as Record<string, unknown>).dgDiagErr || "");
+    }
+    lastErr = { ok: false, status: res.status, error: res.error };
     if (res.status === 400) break;
+  }
+
+  // CHẾ ĐỘ DỰ PHÒNG TỰ ĐỘNG QUA GROQ AI KHI GEMINI CHẠM HẠN MỨC (429) HOẶC LỖI TẠM THỜI
+  if (params.groqApiKeys && params.groqApiKeys.length > 0 && lastErr.status !== 400) {
+    if (countRealWords(savedTranscript) < 2 && params.deepgramApiKeys && params.deepgramApiKeys.length > 0 && params.signedAudioUrl) {
+      const dgRes = await transcribeWithDeepgramNova3({
+        deepgramApiKeys: params.deepgramApiKeys,
+        signedAudioUrl: params.signedAudioUrl,
+        promptText: params.promptText
+      });
+      if (dgRes.ok && !dgRes.isSilent && countRealWords(dgRes.transcript) >= 2) {
+        savedTranscript = dgRes.transcript;
+        savedStep1Model = dgRes.modelUsed;
+      } else if (!dgRes.ok) {
+        savedDgErr = dgRes.error;
+      }
+    }
+
+    if (countRealWords(savedTranscript) < 2) {
+      return {
+        ok: true as const,
+        parsed: {
+          recognized_transcript: "",
+          internal_score: 0,
+          level_assessment: "Bài nói quá nhỏ và hệ thống không nhận diện được",
+          estimated_band: "Chưa đạt B1",
+          overall_comment:
+            "Bài nói quá nhỏ hoặc hầu như không có tiếng nói nên hệ thống không nhận diện được nội dung trong phần này. Bạn hãy kiểm tra lại micro, đặt micro gần miệng hơn, nói to và rõ hơn rồi ghi âm nộp lại nhé!",
+          criteria: {
+            pronunciation_intonation:
+              "Bài nói quá nhỏ và hệ thống không nhận diện được giọng nói để đánh giá phát âm và ngữ điệu.",
+            grammar: "Hệ thống không nhận diện được lời nói nên chưa thể đánh giá ngữ pháp.",
+            vocabulary_vietlish: "Hệ thống không nhận diện được lời nói nên chưa thể đánh giá từ vựng.",
+            coherence_logic: "Cần thu lại phần này rõ tiếng hơn để Trợ lý Miss Nguyệt có thể chấm đầy đủ."
+          },
+          pronunciation_fixes: [],
+          language_corrections: [],
+          idea_expansions: [],
+          natural_spoken_version: "",
+          _meta: {
+            mime_type: "audio/unknown",
+            file_bytes: 0,
+            model_step1: savedStep1Model,
+            gemini_fallback: lastErr.error.slice(0, 120)
+          }
+        }
+      };
+    }
+
+    const fallbackPrompt = params.buildGradingPrompt(savedTranscript, true, true);
+    const groqGrade = await callGroqChatJsonGrade({
+      groqApiKeys: params.groqApiKeys,
+      promptText: fallbackPrompt
+    });
+
+    if (groqGrade.ok) {
+      const parsed = groqGrade.parsed;
+      parsed.recognized_transcript = savedTranscript;
+      const crit =
+        parsed.criteria && typeof parsed.criteria === "object"
+          ? (parsed.criteria as Record<string, unknown>)
+          : {};
+      const existingPronNote = String(crit.pronunciation_intonation || "").trim();
+      const backupSuffix =
+        " (Do Gemini tạm hết lượt chấm miễn phí trong ngày, bài được chấm dự phòng bằng Groq AI sát theo bản chép âm thanh.)";
+      crit.pronunciation_intonation = existingPronNote
+        ? `${existingPronNote}${backupSuffix}`
+        : `Hệ thống chấm dự phòng bằng Groq AI sát theo bản chép âm thanh và gợi ý từ dễ sai IPA.`;
+      parsed.criteria = crit;
+      parsed._meta = {
+        mime_type: "text/plain",
+        file_bytes: 0,
+        model_step1: savedStep1Model || "groq:whisper-large-v3",
+        model_step2: `${groqGrade.modelUsed} (fallback)`,
+        words_step1: countRealWords(savedTranscript),
+        words_final: countRealWords(savedTranscript),
+        ...(savedDgErr ? { dg_err: savedDgErr } : {}),
+        gemini_fallback_status: lastErr.status
+      };
+      return { ok: true as const, parsed };
+    }
   }
 
   return {
@@ -2345,6 +2511,7 @@ Deno.serve(async (req: Request) => {
     const supabaseUrl = Deno.env.get("SUPABASE_URL") || "";
     const supabaseServiceRoleKey = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY") || "";
     const geminiApiKeys = parseGeminiApiKeys();
+    const groqApiKeys = parseGroqApiKeys();
     const geminiModel = Deno.env.get("GEMINI_MODEL") || "gemini-flash-latest";
     const cronSecretEnv = Deno.env.get("CRON_SECRET") || "";
 
@@ -2548,8 +2715,8 @@ Deno.serve(async (req: Request) => {
     // ACTION 2B: CHẤM NGẦM TỪNG PART SAU KHI HỌC VIÊN NỘP (KHÔNG TRẢ REVIEW_JSON)
     // ========================================================================
     if (action === "grade_student_part") {
-      if (geminiApiKeys.length === 0) {
-        return jsonResponse({ ok: false, error: "Chưa cấu hình GEMINI_API_KEY." }, 500);
+      if (geminiApiKeys.length === 0 && groqApiKeys.length === 0) {
+        return jsonResponse({ ok: false, error: "Chưa cấu hình GEMINI_API_KEY hoặc GROQ_API_KEY." }, 500);
       }
       const submissionId = String(body?.submission_id || "").trim();
       const studentName = String(body?.student_name || "").trim();
@@ -2718,8 +2885,8 @@ Deno.serve(async (req: Request) => {
     // ACTION 5: HÀNG ĐỢI TỰ ĐỘNG CHẤM LẠI (MỖI LẦN CHẤM 1 PART ĐỂ AN TOÀN RAM)
     // ========================================================================
     if (action === "process_queue") {
-      if (geminiApiKeys.length === 0) {
-        return jsonResponse({ ok: false, error: "Chưa cấu hình GEMINI_API_KEY." }, 500);
+      if (geminiApiKeys.length === 0 && groqApiKeys.length === 0) {
+        return jsonResponse({ ok: false, error: "Chưa cấu hình GEMINI_API_KEY hoặc GROQ_API_KEY." }, 500);
       }
       let isTeacher = false;
       if (!isCronCall) {
@@ -2853,8 +3020,8 @@ Deno.serve(async (req: Request) => {
     // ACTION 6: GIÁO VIÊN CHẤM TỪNG PART TRỰC TIẾP (AN TOÀN RAM/CPU)
     // ========================================================================
     if (action === "grade_now") {
-      if (geminiApiKeys.length === 0) {
-        return jsonResponse({ ok: false, error: "Chưa cấu hình GEMINI_API_KEY." }, 500);
+      if (geminiApiKeys.length === 0 && groqApiKeys.length === 0) {
+        return jsonResponse({ ok: false, error: "Chưa cấu hình GEMINI_API_KEY hoặc GROQ_API_KEY." }, 500);
       }
       const authCheck = await verifyTeacherFromRequest(admin, req);
       if (!authCheck.isTeacher) {
@@ -2929,8 +3096,8 @@ Deno.serve(async (req: Request) => {
     // ACTION 7: TẠO GIỌNG ĐỌC MẪU TỰ NHIÊN BẰNG GEMINI STUDIO TTS
     // ========================================================================
     if (action === "tts") {
-      if (geminiApiKeys.length === 0) {
-        return jsonResponse({ ok: false, error: "Chưa cấu hình GEMINI_API_KEY." }, 500);
+      if (geminiApiKeys.length === 0 && groqApiKeys.length === 0) {
+        return jsonResponse({ ok: false, error: "Chưa cấu hình GEMINI_API_KEY hoặc GROQ_API_KEY." }, 500);
       }
       const rawText = String(body?.text || "")
         .replace(/<[^>]*>?/gm, " ")

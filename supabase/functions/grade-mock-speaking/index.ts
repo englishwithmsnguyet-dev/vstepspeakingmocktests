@@ -1331,6 +1331,9 @@ const WHISPER_SILENCE_HALLUCINATIONS = [
   /(?:twitter|facebook|instagram).*(?:twitter|facebook|instagram)/i,
   /please (?:like|share|subscribe|follow)/i,
   /\bas an egb\b|\bhaving an egb\b/i,
+  /\bi'?m (?:just )?going to go (?:ahead and )?start the recording\b/i,
+  /\bstart the recording\b/i,
+  /\bi'?m just going to go to the next one\b/i,
   /^subtitles? by.*$/i,
   /^amara\.org.*$/i,
   /^mbc\b.*$/i,
@@ -1406,10 +1409,10 @@ async function transcribeWithGroqWhisper(params: {
             const compRatio = Number(seg?.compression_ratio ?? 1);
             const isKnownPhantom = WHISPER_SILENCE_HALLUCINATIONS.some(rx => rx.test(segText));
             if (isKnownPhantom) continue;
-            // Nới nhẹ ngưỡng im lặng để KHÔNG làm mất câu mở đầu nói khẽ/ngắt quãng (vd 0:05-0:11) nhưng vẫn chặn đoạn ồn rỗng/lặp vô hạn
-            if (noSpeech > 0.82) continue;
-            if (compRatio > 2.4) continue;
-            if (avgLogProb < -1.6 && noSpeech > 0.6) continue;
+            // Chặn các đoạn Whisper bịa chữ trong khoảng im lặng / tiếng ồn lớp học / lặp vô hạn (vd "start the recording")
+            if (noSpeech > 0.58) continue;
+            if (compRatio > 2.2) continue;
+            if (avgLogProb < -1.2 && noSpeech > 0.35) continue;
             kept.push(segText);
             const tStart = formatSecMmSs(Number(seg?.start ?? 0));
             const tEnd = formatSecMmSs(Number(seg?.end ?? 0));
@@ -1802,27 +1805,31 @@ async function callGeminiAudioGradeWithSingleKey(params: {
       }
     }
 
-    // ƯU TIÊN 4: GEMINI AUDIO TRANSCRIPTION (CHỈ CHẠY KHI WHISPER & DEEPGRAM CHƯA NGHE ĐƯỢC HOẶC QUÁ THƯA)
+    // ƯU TIÊN 4: GEMINI AUDIO VERIFICATION (LUÔN NGHE TRỰC TIẾP AUDIO ĐỂ RÀ SẠCH LỖI NGHE NHẦM PHONETIC CỦA WHISPER)
+    // Whisper nghe được khung cả bài nhưng rất dễ nghe nhầm âm giọng Việt ("crowded place" -> "how to play",
+    // "same hobby" -> "same upgrade", "relax" -> "read the class", "clear my mind" -> "click my mind") hoặc bịa câu ở khoảng lặng.
+    // Gemini nghe độc lập file audio + đối chiếu bản nháp Whisper rồi KHOÁ BẢN CHÉP SẠCH để Bước 2 chấm chính xác!
     if (
       !isTranscriptLocked &&
-      (transcriptCheck.unintelligible || isSuspiciouslySparse(transcriptCheck.wordCount)) &&
+      (whisperTimedDraft || transcriptCheck.unintelligible || isSuspiciouslySparse(transcriptCheck.wordCount)) &&
       uploaded &&
       !keyQuotaDead
     ) {
       const draftToVerify = whisperTimedDraft || (!transcriptCheck.unintelligible ? transcriptCheck.cleaned : "");
       const anchorSection = draftToVerify
-        ? `ROUGH ACOUSTIC ASR DRAFT (ASR may have missed quiet speech or misheard Vietnamese-accented words):\n"""\n${draftToVerify.slice(0, 2600)}\n"""\n\n`
+        ? `ROUGH ACOUSTIC ASR DRAFT (Whisper has good coverage, BUT often mishears Vietnamese-accented words phonetically — e.g. hearing 'crowded place' as 'how to play', 'same hobby' as 'same upgrade', 'relax' as 'read the class', 'clear my mind' as 'click my mind' — and may hallucinate phrases during classroom silence):\n"""\n${draftToVerify.slice(0, 2600)}\n"""\n\n`
         : "";
       const fallbackPrompt =
-        "You are a world-class verbatim English speech-to-text transcriber specialized in Vietnamese VSTEP Speaking exams in noisy classrooms.\n\n" +
+        "You are a world-class verbatim English speech-to-text verifier specialized in Vietnamese students taking VSTEP Speaking exams in noisy classrooms.\n\n" +
         contextSection +
         anchorSection +
-        "STRICT TRANSCRIPTION RULES:\n" +
-        "1. Listen carefully to the ENTIRE attached audio from 0:00 to the VERY LAST SECOND.\n" +
-        "2. Transcribe ONLY the main student's ACTUAL SPOKEN ENGLISH WORDS in chronological order. Keep ALL quiet sections captured by the ASR draft.\n" +
-        "3. CRITICAL: If the student genuinely spoke an off-topic English word in the audio (e.g. actually saying 'I drink coffee and tea' when the prompt asks about 'green tea'), KEEP 'coffee' verbatim! ONLY fix mangled acoustic nonsense when the audio clearly matches a topic word.\n" +
-        "4. Preserve real grammar mistakes, missing articles/prepositions, and hesitations verbatim. NEVER invent sentences not spoken.\n" +
-        "5. Output ONLY clean plain English transcript text (no timestamps, no commentary) or NO_AUDIBLE_SPEECH.";
+        "STRICT VERIFICATION RULES:\n" +
+        "1. Listen carefully to the ENTIRE attached audio from 0:00 (including any quiet opening in 0:00-0:15) to the VERY LAST SECOND.\n" +
+        "2. Transcribe ONLY the main student's ACTUAL SPOKEN ENGLISH WORDS in chronological order. DELETE any Whisper silence hallucinations or background chatter not spoken by the student (such as 'I'm going to go ahead and start the recording', 'I'm just going to go to the next one', 'Thank you for watching').\n" +
+        "3. Fix nonsensical phonetic ASR mistakes by listening closely to the audio acoustics together with the VSTEP topic context (for example, 'how to play' -> 'crowded place', 'same upgrade' -> 'same hobby', 'read the class' -> 'relax', 'click my mind' -> 'clear my mind').\n" +
+        "4. CRITICAL ANTI-REWRITE RULE: NEVER replace a clearly spoken off-topic English word just to force it onto the exam topic! If you genuinely hear the student say 'I drink coffee and tea' in the audio, you MUST keep 'coffee and tea' verbatim so the examiner can flag it as off-topic. Never insert extra words the student did not say.\n" +
+        "5. Preserve all real grammar mistakes, missing articles/prepositions, and hesitations verbatim.\n" +
+        "6. Output ONLY clean plain English transcript text (no timestamps, no commentary) or NO_AUDIBLE_SPEECH.";
 
       const fbRes = await callModel(
         [
@@ -1837,8 +1844,9 @@ async function callGeminiAudioGradeWithSingleKey(params: {
       );
       if (fbRes.ok) {
         const fbCheck = checkTranscriptMeaningful(fbRes.rawText);
+        // Cho phép rút gọn xuống tới 45% số từ của Whisper nếu Whisper bịa dài dòng trong khoảng im lặng
         const minAcceptableWords = whisperTimedDraft
-          ? Math.max(4, Math.floor(transcriptCheck.wordCount * 0.65))
+          ? Math.max(4, Math.floor(transcriptCheck.wordCount * 0.45))
           : Math.max(2, transcriptCheck.wordCount + 1);
         if (
           !fbCheck.unintelligible &&
@@ -1848,6 +1856,7 @@ async function callGeminiAudioGradeWithSingleKey(params: {
         ) {
           step1Model = step1Model ? `${step1Model}+${fbRes.modelUsed}` : fbRes.modelUsed;
           transcriptCheck = fbCheck;
+          isTranscriptLocked = true;
         }
       } else {
         lastStep1Err = fbRes;

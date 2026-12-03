@@ -839,14 +839,65 @@
     return 0;
   }
 
-  // Chuyển file ghi âm sang WAV 16kHz mono chuẩn PCM trước khi upload
-  // -> Phát được 100% trên mọi trình duyệt (Chrome/Safari/iOS) và Gemini nhận dạng chính xác tuyệt đối
+  // Tải nhẹ thư viện nén MP3 (lamejs) khi cần -> giảm ~8 lần dung lượng file audio
+  // (từ ~6 MB WAV xuống ~0.7 MB MP3 32kbps), tiết kiệm 88% băng thông Supabase Storage!
+  let lamejsLoadPromise = null;
+  function loadLameJsOnce() {
+    if (window.lamejs && typeof window.lamejs.Mp3Encoder === "function") {
+      return Promise.resolve(window.lamejs);
+    }
+    if (lamejsLoadPromise) return lamejsLoadPromise;
+    lamejsLoadPromise = new Promise(resolve => {
+      try {
+        const script = document.createElement("script");
+        script.src = "https://cdn.jsdelivr.net/npm/lamejs@1.2.1/lame.min.js";
+        script.async = true;
+        const timer = setTimeout(() => resolve(null), 4500);
+        script.onload = () => {
+          clearTimeout(timer);
+          resolve(window.lamejs && typeof window.lamejs.Mp3Encoder === "function" ? window.lamejs : null);
+        };
+        script.onerror = () => {
+          clearTimeout(timer);
+          resolve(null);
+        };
+        document.head.appendChild(script);
+      } catch (e) {
+        resolve(null);
+      }
+    });
+    return lamejsLoadPromise;
+  }
+
+  function encodeInt16MonoToMp3Blob(int16Samples, sampleRate, kbps) {
+    if (!window.lamejs || typeof window.lamejs.Mp3Encoder !== "function") return null;
+    try {
+      const encoder = new window.lamejs.Mp3Encoder(1, sampleRate, kbps || 32);
+      const mp3Chunks = [];
+      const blockSize = 1152;
+      for (let i = 0; i < int16Samples.length; i += blockSize) {
+        const slice = int16Samples.subarray(i, Math.min(int16Samples.length, i + blockSize));
+        const encoded = encoder.encodeBuffer(slice);
+        if (encoded && encoded.length > 0) mp3Chunks.push(new Uint8Array(encoded));
+      }
+      const flushed = encoder.flush();
+      if (flushed && flushed.length > 0) mp3Chunks.push(new Uint8Array(flushed));
+      if (mp3Chunks.length === 0) return null;
+      return new Blob(mp3Chunks, { type: "audio/mpeg" });
+    } catch (e) {
+      return null;
+    }
+  }
+
+  // Chuẩn hoá âm thanh 16kHz mono (lọc nhiễu + cân bằng giọng nhỏ) và nén MP3 32kbps
+  // -> Phát 100% mọi trình duyệt (Chrome/Safari/iOS), Gemini/Deepgram nghe cực rõ, nhẹ gấp 8 lần WAV!
   async function convertBlobToCleanWav16k(blob) {
     if (!blob || !(blob instanceof Blob) || blob.size < 200) return blob;
     const AudioCtx = window.AudioContext || window.webkitAudioContext;
     const OfflineCtx = window.OfflineAudioContext || window.webkitOfflineAudioContext;
     if (!AudioCtx || !OfflineCtx) return blob;
     try {
+      const lameReadyPromise = loadLameJsOnce();
       const ab = await blob.arrayBuffer();
       const ctx = new AudioCtx();
       const decoded = await ctx.decodeAudioData(ab.slice(0));
@@ -900,7 +951,26 @@
         }
       }
 
-      const dataSize = samples.length * 2;
+      // Soft Limiter (tanh) trên 0.85 -> tạo mảng Int16 chuẩn sạch
+      const int16 = new Int16Array(samples.length);
+      for (let i = 0; i < samples.length; i++) {
+        const x = samples[i] * gain;
+        const absX = Math.abs(x);
+        const limited = absX <= 0.85 ? x : Math.sign(x) * (0.85 + 0.15 * Math.tanh((absX - 0.85) / 0.15));
+        const s = Math.max(-1, Math.min(1, limited));
+        int16[i] = s < 0 ? Math.round(s * 0x8000) : Math.round(s * 0x7fff);
+      }
+
+      // Ưu tiên nén MP3 32kbps (nhẹ hơn 8 lần so với WAV, giữ nguyên giọng nói rõ nét!)
+      await lameReadyPromise;
+      const mp3Blob = encodeInt16MonoToMp3Blob(int16, targetRate, 32);
+      if (mp3Blob && mp3Blob.size >= 200) {
+        mp3Blob._durationSec = Math.max(1, Math.round(decoded.duration));
+        return mp3Blob;
+      }
+
+      // Dự phòng nếu CDN lamejs không tải được -> xuất WAV 16kHz chuẩn PCM
+      const dataSize = int16.length * 2;
       const wavBuf = new ArrayBuffer(44 + dataSize);
       const view = new DataView(wavBuf);
       const writeStr = (off, s) => {
@@ -919,18 +989,10 @@
       view.setUint16(34, 16, true);
       writeStr(36, "data");
       view.setUint32(40, dataSize, true);
-
-      // Soft Limiter (tanh) trên 0.85 để tăng âm giọng nhỏ mà KHÔNG bị rè/vỡ tiếng ở các tiếng click
-      let offset = 44;
-      for (let i = 0; i < samples.length; i++) {
-        const x = samples[i] * gain;
-        const absX = Math.abs(x);
-        const limited = absX <= 0.85 ? x : Math.sign(x) * (0.85 + 0.15 * Math.tanh((absX - 0.85) / 0.15));
-        const s = Math.max(-1, Math.min(1, limited));
-        view.setInt16(offset, s < 0 ? s * 0x8000 : s * 0x7fff, true);
-        offset += 2;
-      }
-      return new Blob([wavBuf], { type: "audio/wav" });
+      new Int16Array(wavBuf, 44).set(int16);
+      const wavBlob = new Blob([wavBuf], { type: "audio/wav" });
+      wavBlob._durationSec = Math.max(1, Math.round(decoded.duration));
+      return wavBlob;
     } catch (e) {
       return blob;
     }
@@ -1552,7 +1614,13 @@
       }
     });
 
-    window.addEventListener("focus", () => refreshHomeReviews());
+    let lastHomeFocusRefresh = 0;
+    window.addEventListener("focus", () => {
+      if (Date.now() - lastHomeFocusRefresh > 120000) {
+        lastHomeFocusRefresh = Date.now();
+        refreshHomeReviews();
+      }
+    });
 
     renderHomeWidgets();
     refreshHomeReviews();
@@ -1569,12 +1637,12 @@
       }
     }, 2000);
 
-    // Tự động kiểm tra bài sửa mỗi 60 giây
+    // Tự động kiểm tra bài sửa mỗi 5 phút (tiết kiệm băng thông Supabase)
     setInterval(() => {
       if (document.visibilityState === "visible") {
         refreshHomeReviews();
       }
-    }, 60000);
+    }, 300000);
   }
 
   // ==========================================================================
@@ -1582,9 +1650,15 @@
   // ==========================================================================
   function estimateWavDurationSec(blob) {
     if (!blob || !(blob instanceof Blob)) return 0;
+    if (Number.isFinite(blob._durationSec) && blob._durationSec > 0) {
+      return Math.round(blob._durationSec);
+    }
     const mime = String(blob.type || "").toLowerCase();
     if (mime.includes("wav") && blob.size > 44) {
       return Math.max(1, Math.round((blob.size - 44) / 32000));
+    }
+    if ((mime.includes("mpeg") || mime.includes("mp3")) && blob.size > 200) {
+      return Math.max(1, Math.round(blob.size / 4000));
     }
     return 0;
   }
@@ -2134,7 +2208,13 @@
       }
     });
 
-    window.addEventListener("focus", () => refreshReviews());
+    let lastBellFocusRefresh = 0;
+    window.addEventListener("focus", () => {
+      if (Date.now() - lastBellFocusRefresh > 120000) {
+        lastBellFocusRefresh = Date.now();
+        refreshReviews();
+      }
+    });
 
     let lastIdentityKey = "";
     setInterval(() => {
@@ -2153,7 +2233,7 @@
       if (document.visibilityState === "visible") {
         refreshReviews();
       }
-    }, 60000);
+    }, 300000);
 
     renderWidgets();
     refreshReviews();

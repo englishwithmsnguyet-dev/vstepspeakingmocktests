@@ -265,27 +265,35 @@
         filterTest: "all",
         filterLevel: "all",
         filterStatus: "all",
-        activeListTab: "pending"
+        activeListTab: "pending",
+        loadedAudioPaths: {},
+        loadingAudioPath: ""
       };
 
-      async function getSignedAudioUrls(paths) {
-        const client = getClient();
-        const map = {};
-        if (!client || !Array.isArray(paths)) return map;
-        const unique = Array.from(new Set(paths.filter(Boolean)));
-        for (let i = 0; i < unique.length; i += 50) {
-          try {
-            const { data, error } = await client.storage
-              .from(AUDIO_BUCKET)
-              .createSignedUrls(unique.slice(i, i + 50), 7200);
-            if (!error && Array.isArray(data)) {
-              data.forEach(it => {
-                if (it && it.path && it.signedUrl) map[it.path] = it.signedUrl;
-              });
-            }
-          } catch (e) {}
+      const signedUrlCache = {};
+
+      async function getOrFetchSingleSignedUrl(path) {
+        const cleanPath = String(path || "").trim();
+        if (!cleanPath) return "";
+        const cached = signedUrlCache[cleanPath];
+        if (cached && cached.url && cached.expiresAt > Date.now() + 60000) {
+          return cached.url;
         }
-        return map;
+        const client = getClient();
+        if (!client) return "";
+        try {
+          const { data, error } = await client.storage
+            .from(AUDIO_BUCKET)
+            .createSignedUrl(cleanPath, 7200);
+          if (!error && data && data.signedUrl) {
+            signedUrlCache[cleanPath] = {
+              url: data.signedUrl,
+              expiresAt: Date.now() + 7000 * 1000
+            };
+            return data.signedUrl;
+          }
+        } catch (e) {}
+        return "";
       }
 
       async function getAccessToken() {
@@ -327,13 +335,8 @@
           if (r && r.submission_id) revBySubId[r.submission_id] = r;
         });
 
-        const allPaths = [];
-        subRows.forEach(s => {
-          if (s.audio_path_p1) allPaths.push(s.audio_path_p1);
-          if (s.audio_path_p2) allPaths.push(s.audio_path_p2);
-          if (s.audio_path_p3) allPaths.push(s.audio_path_p3);
-        });
-        const signedUrls = await getSignedAudioUrls(allPaths);
+        // Không tải trước hàng loạt Signed URL để tiết kiệm >90% băng thông Supabase Storage
+        // Chỉ tạo link nghe khi Giáo viên bấm "Nghe Part X" trên đúng bài cần nghe
         const nowMs = Date.now();
 
         state.submissions = subRows.map(s => {
@@ -372,9 +375,9 @@
             releaseAt: relIso,
             audioPaths: { 1: s.audio_path_p1 || "", 2: s.audio_path_p2 || "", 3: s.audio_path_p3 || "" },
             audioUrls: {
-              1: s.audio_path_p1 ? signedUrls[s.audio_path_p1] || "" : "",
-              2: s.audio_path_p2 ? signedUrls[s.audio_path_p2] || "" : "",
-              3: s.audio_path_p3 ? signedUrls[s.audio_path_p3] || "" : ""
+              1: s.audio_path_p1 && signedUrlCache[s.audio_path_p1] ? signedUrlCache[s.audio_path_p1].url : "",
+              2: s.audio_path_p2 && signedUrlCache[s.audio_path_p2] ? signedUrlCache[s.audio_path_p2].url : "",
+              3: s.audio_path_p3 && signedUrlCache[s.audio_path_p3] ? signedUrlCache[s.audio_path_p3].url : ""
             },
             teacherScore: s.teacher_score || "",
             teacherFeedback: s.teacher_feedback || "",
@@ -441,8 +444,11 @@
       async function ensurePartWavUpgraded(item, pNum, token) {
         if (!item || !GRADER.convertBlobToCleanWav16k) return "";
         const oldPath = String((item.audioPaths && item.audioPaths[pNum]) || "").trim();
-        const signedUrl = String((item.audioUrls && item.audioUrls[pNum]) || "").trim();
-        if (!oldPath || !signedUrl || /_studio16k\.wav$/i.test(oldPath)) return "";
+        if (!oldPath || /(_studio16k\.wav|\.mp3)$/i.test(oldPath)) return "";
+        const signedUrl =
+          String((item.audioUrls && item.audioUrls[pNum]) || "").trim() ||
+          (await getOrFetchSingleSignedUrl(oldPath));
+        if (!signedUrl) return "";
 
         try {
           state.gradingStepText = `Lọc nhiễu & chuẩn hoá Part ${pNum}/3...`;
@@ -450,8 +456,10 @@
           const dlRes = await fetch(signedUrl);
           if (!dlRes.ok) return "";
           const rawBlob = await dlRes.blob();
-          const wavBlob = await GRADER.convertBlobToCleanWav16k(rawBlob);
-          if (!wavBlob || !String(wavBlob.type || "").includes("wav") || wavBlob.size < 200) return "";
+          const cleanBlob = await GRADER.convertBlobToCleanWav16k(rawBlob);
+          const cleanMime = String((cleanBlob && cleanBlob.type) || "").toLowerCase();
+          if (!cleanBlob || (!cleanMime.includes("wav") && !cleanMime.includes("mpeg") && !cleanMime.includes("mp3")) || cleanBlob.size < 200) return "";
+          if (!cleanMime.includes("wav")) return "";
 
           const prep = await GRADER.callEdgeFunction(
             { action: "teacher_prepare_wav_upgrade", submission_id: item.id, part_num: pNum },
@@ -462,7 +470,7 @@
           const putRes = await fetch(prep.signedUrl, {
             method: "PUT",
             headers: { "Content-Type": "audio/wav", "x-upsert": "true" },
-            body: wavBlob
+            body: cleanBlob
           });
           if (!putRes.ok) return "";
           return prep.wav_path;
@@ -1638,8 +1646,11 @@
 
         const audioBoxes = [1, 2, 3]
           .map(pNum => {
-            const url = s.audioUrls[pNum];
             const path = s.audioPaths[pNum];
+            const cachedEntry = path && signedUrlCache[path] ? signedUrlCache[path] : null;
+            const url = (cachedEntry && cachedEntry.url) || s.audioUrls[pNum] || "";
+            const isLoaded = Boolean(path && url && state.loadedAudioPaths[path]);
+            const isLoadingThis = Boolean(path && state.loadingAudioPath === path);
             const partName = pNum === 1 ? "Part 1 · Social Interaction" : pNum === 2 ? "Part 2 · Solution Discussion" : "Part 3 · Topic Development";
             const partKey = `${s.id}_p${pNum}`;
             const isPartBusy = state.regradingPartKey === partKey;
@@ -1657,10 +1668,14 @@
                   }
                 </div>
                 ${
-                  url
-                    ? `<audio controls preload="metadata" src="${escapeHtml(url)}"></audio>`
+                  isLoaded
+                    ? `<audio controls preload="none" src="${escapeHtml(url)}"></audio>`
                     : path
-                      ? `<div style="font-size:12px;color:#b45309;margin-top:6px;">Chưa tải được link nghe — thử Làm mới.</div>`
+                      ? `<div style="margin-top:8px;">
+                          <button type="button" class="tg-btn" style="width:100%;justify-content:center;padding:6px 10px;font-size:12px;background:#f8fafc;" data-load-audio="${escapeHtml(s.id)}:${pNum}" ${isLoadingThis ? "disabled" : ""}>
+                            ${isLoadingThis ? "⏳ Đang tải bản ghi âm..." : `🎧 Bấm để nghe Part ${pNum}`}
+                          </button>
+                        </div>`
                       : `<div style="font-size:12px;color:#71717a;margin-top:6px;"><em>(Không có bản ghi âm phần này)</em></div>`
                 }
               </div>
@@ -1893,7 +1908,12 @@
             const password = (document.getElementById("tg-inp-pass")?.value || "").trim();
             const { data, error } = await client.auth.signInWithPassword({ email, password });
             if (error) {
-              state.authError = "Sai email hoặc mật khẩu: " + error.message;
+              const rawMsg = String(error.message || "");
+              if (/exceed_egress_quota|exceed_cached_egress_quota|restricted|quota/i.test(rawMsg)) {
+                state.authError = "Dự án Supabase đang bị tạm khóa do hết hạn mức băng thông (Egress). Vui lòng kiểm tra Supabase Dashboard → Billing: " + rawMsg;
+              } else {
+                state.authError = "Sai email hoặc mật khẩu: " + rawMsg;
+              }
               render();
               return;
             }
@@ -1979,6 +1999,31 @@
             const raw = b.getAttribute("data-regrade-transcript") || "";
             const parts = raw.split(":");
             if (parts.length === 2) regradePartWithTranscript(parts[0], Number(parts[1]));
+          };
+        });
+        document.querySelectorAll("[data-load-audio]").forEach(b => {
+          b.onclick = async () => {
+            const raw = b.getAttribute("data-load-audio") || "";
+            const parts = raw.split(":");
+            if (parts.length !== 2) return;
+            const subId = parts[0];
+            const pNum = Number(parts[1]);
+            const item = state.submissions.find(x => x.id === subId);
+            const path = item && item.audioPaths ? item.audioPaths[pNum] : "";
+            if (!item || !path) return;
+            state.loadingAudioPath = path;
+            render();
+            const url = await getOrFetchSingleSignedUrl(path);
+            state.loadingAudioPath = "";
+            if (url) {
+              item.audioUrls[pNum] = url;
+              state.loadedAudioPaths[path] = true;
+            }
+            render();
+            if (url) {
+              const targetAudio = document.querySelector(`audio[src="${url.replace(/"/g, '\\"')}"]`);
+              if (targetAudio) targetAudio.play().catch(() => {});
+            }
           };
         });
         document.querySelectorAll("[data-regrade-part]").forEach(b => {

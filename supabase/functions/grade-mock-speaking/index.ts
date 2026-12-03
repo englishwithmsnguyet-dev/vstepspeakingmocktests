@@ -551,13 +551,16 @@ QUY TẮC ĐẶC BIỆT BẮT BUỘC PHẢI TUÂN THỦ:
   + VẪN BẮT KỸ lỗi nuốt âm cuối /s/, /z/ cố hữu của từ gốc (nice, house, place, because, always, relax, stress, class, famous, delicious...) hoặc danh từ số nhiều cần thiết.
 - QUY TẮC 2 (TÍNH THEO DẠNG LỖI — KHÔNG CỘNG DỒN LẶP LỖI):
   + Nếu thí sinh sai cùng 1 từ phát âm 3 lần hoặc lặp cùng 1 dạng lỗi ngữ pháp/Vietlish nhiều lần, CHỈ TÍNH 1 LỖI DUY NHẤT và chỉ liệt kê 1 lần.
-- QUY TẮC 3 (ĐIỂM NỘI BỘ BƯỚC 0.25 & QUY ĐỔI MỨC — KHÔNG VIẾT SỐ ĐIỂM TRONG NHẬN XÉT):
-  + Tính điểm nội bộ thang 10 làm tròn bước 0.25 vào trường "internal_score":
-    * 0.00 – 3.50 : "Chưa đạt B1"
-    * 3.75        : "Xấp xỉ B1"
-    * 4.00 – 5.50 : "Đạt B1"
+- QUY TẮC 3 (CHẤM NGHIÊM TÚC ĐÚNG CHUẨN VSTEP — CẤM NƯƠNG TAY, ĐIỂM NỘI BỘ BƯỚC 0.25 & QUY ĐỔI MỨC):
+  + Tính điểm nội bộ thang 10 làm tròn bước 0.25 vào trường "internal_score" và đối chiếu KHẮT KHE với độ dài + mức hoàn thành nhiệm vụ:
+    * 0.00 – 3.50 : "Chưa đạt B1" — BẮT BUỘC cho mức này nếu bài nói quá ngắn hoặc chưa hoàn thành nhiệm vụ tối thiểu:
+      - Part 1: dưới ~50 từ, HOẶC bỏ sót nguyên 1 trong 2 chủ đề (≥ 3 câu hỏi), HOẶC nói lạc đề/rời rạc không thành ý.
+      - Part 2: dưới ~70 từ (chỉ nói vài câu ngắn ~30–65 từ), HOẶC dưới ~95 từ mà bỏ sót phản biện 2 phương án còn lại, HOẶC nhiều câu sai cấu trúc nặng/vô nghĩa ("she has really well. She has really working"), HOẶC chọn ngoài 3 phương án.
+      - Part 3: dưới ~80 từ, HOẶC bỏ sót ≥ 2 trong 3 nhánh gợi ý chính trên sơ đồ, HOẶC nói rời rạc không giải thích được ý.
+    * 3.75        : "Xấp xỉ B1" — Nói được ý cơ bản nhưng vẫn còn ngắn/thiếu 1 phần nhiệm vụ (vd Part 2 ~75–95 từ nhưng quên phản biện 2 phương án còn lại; Part 3 mới triển khai 1–2 ý sơ sài).
+    * 4.00 – 5.50 : "Đạt B1" — CHỈ cho Đạt B1 khi ĐỦ độ dài và hoàn thành nhiệm vụ tối thiểu bằng câu cơ bản dễ hiểu (Part 1 ≥ ~70 từ phủ cả 2 chủ đề; Part 2 ≥ ~95–100 từ có lý do chọn rõ ràng + có đề cập/loại phương án còn lại; Part 3 ≥ ~100 từ triển khai được ít nhất 2–3 nhánh gợi ý rõ ý). TUYỆT ĐỐI KHÔNG cho ≥ 4.00 nếu bài nói cụt ngủn ~50 từ hoặc bỏ sót hẳn phần phản biện!
     * 5.75        : "Xấp xỉ B2"
-    * 6.00 – 8.50 : "Đạt B2"
+    * 6.00 – 8.50 : "Đạt B2" — Đầy đủ tất cả yêu cầu đề, đúng từ khóa dạng đề (factors/reasons/ways/benefits...), phát triển ý mạch lạc có ví dụ (Part 1 ≥ 110 từ, Part 2 ≥ 135 từ đủ chọn + phản biện 2 phương án, Part 3 ≥ 155 từ đủ 3 nhánh + follow-up), từ vựng tự nhiên.
     * 8.75        : "Xấp xỉ C1"
     * 9.00 – 10.00: "Đạt C1"
   + TUYỆT ĐỐI KHÔNG viết con số điểm (ví dụ 5.5/10, 6.25 điểm...) trong "overall_comment", "level_assessment" hay "criteria".
@@ -701,9 +704,6 @@ function normalizePartReview(raw: Record<string, unknown>, partNum: 1 | 2 | 3) {
   const hasValidScore =
     Number.isFinite(rawScore) && raw?.internal_score !== "" && raw?.internal_score !== null && raw?.internal_score !== undefined;
   const roundedScore = hasValidScore ? roundQuarterStep(rawScore) : 0;
-  const cleanBand = hasValidScore
-    ? scoreToBandLabel(roundedScore)
-    : normalizeLevelBandLabel(String(raw?.estimated_band || ""), String(raw?.level_assessment || ""));
 
   const seenPronWords = new Set<string>();
   const pronFixes = Array.isArray(raw?.pronunciation_fixes)
@@ -801,14 +801,55 @@ function normalizePartReview(raw: Record<string, unknown>, partNum: 1 | 2 | 3) {
     : [];
 
   const critObj = (raw?.criteria && typeof raw.criteria === "object" ? raw.criteria : {}) as Record<string, unknown>;
+  const recognizedTranscript = String(raw?.recognized_transcript || "").trim();
+  const realWords = countRealWords(recognizedTranscript);
+  const missingCount = promptChecklist.filter(pc => pc.status === "missing").length;
+  const mismatchCount = promptChecklist.filter(pc => pc.status === "mismatch").length;
+
+  // Thanh chắn điểm chuẩn VSTEP chống chấm nương tay khi bài nói quá ngắn hoặc bỏ sót yêu cầu bắt buộc
+  let scoreCap = 10;
+  if (realWords < 2) {
+    scoreCap = 0;
+  } else if (partNum === 1) {
+    if (realWords < 25) scoreCap = Math.min(scoreCap, 2.5);
+    else if (realWords < 50) scoreCap = Math.min(scoreCap, 3.5);
+    if (missingCount >= 3) scoreCap = Math.min(scoreCap, 3.5);
+    else if (missingCount >= 2 && realWords < 80) scoreCap = Math.min(scoreCap, 3.75);
+  } else if (partNum === 2) {
+    if (realWords < 35) scoreCap = Math.min(scoreCap, 2.5);
+    else if (realWords < 70) scoreCap = Math.min(scoreCap, 3.5);
+    if (missingCount >= 1 && realWords < 95) scoreCap = Math.min(scoreCap, 3.5);
+    else if (missingCount >= 1) scoreCap = Math.min(scoreCap, 4.75);
+    if (mismatchCount >= 1) scoreCap = Math.min(scoreCap, 3.75);
+  } else {
+    if (realWords < 40) scoreCap = Math.min(scoreCap, 2.5);
+    else if (realWords < 80) scoreCap = Math.min(scoreCap, 3.5);
+    if (missingCount >= 2) scoreCap = Math.min(scoreCap, 3.5);
+    else if (missingCount >= 1 && realWords < 110) scoreCap = Math.min(scoreCap, 3.75);
+    if (mismatchCount >= 1) scoreCap = Math.min(scoreCap, 5.25);
+  }
+
+  const finalScore = hasValidScore ? roundQuarterStep(Math.min(roundedScore, scoreCap)) : 0;
+  const finalBand = hasValidScore
+    ? scoreToBandLabel(finalScore)
+    : normalizeLevelBandLabel(String(raw?.estimated_band || ""), String(raw?.level_assessment || ""));
+  let levelAssessment = stripNumericScores(String(raw?.level_assessment || ""));
+  if (finalScore < roundedScore) {
+    // Đồng bộ lại nhãn đánh giá khi trần điểm kéo bài từ Đạt B1/B2 xuống đúng mức thực tế
+    if (finalScore <= 3.5 && /đạt\s*b1|đạt\s*b2|đạt\s*c1|xấp\s*xỉ/i.test(levelAssessment)) {
+      levelAssessment = "Chưa đạt B1 (bài nói còn ngắn hoặc thiếu yêu cầu trọng tâm)";
+    } else if (finalScore < 6.0 && /đạt\s*b2|đạt\s*c1/i.test(levelAssessment)) {
+      levelAssessment = finalBand;
+    }
+  }
 
   return {
     part: partNum,
     skipped: false,
-    recognized_transcript: String(raw?.recognized_transcript || "").trim(),
-    internal_score: roundedScore,
-    level_assessment: stripNumericScores(String(raw?.level_assessment || "")),
-    estimated_band: cleanBand,
+    recognized_transcript: recognizedTranscript,
+    internal_score: finalScore,
+    level_assessment: levelAssessment,
+    estimated_band: finalBand,
     overall_comment: stripNumericScores(String(raw?.overall_comment || "")),
     criteria: {
       pronunciation_intonation: stripNumericScores(String(critObj?.pronunciation_intonation || "")),

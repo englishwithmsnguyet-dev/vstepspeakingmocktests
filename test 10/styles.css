@@ -2349,6 +2349,64 @@ h1, h2, h3, h4,
     color: #10b981 !important;
 }
 
+/* Neural Voice Speaker Button on Cat-Paw Suggestion Lines */
+.framework-box ul li .fw-tts-btn {
+    display: inline-flex !important;
+    align-items: center !important;
+    justify-content: center !important;
+    width: 24px !important;
+    height: 24px !important;
+    margin-right: 6px !important;
+    padding: 0 !important;
+    border-radius: 50% !important;
+    border: 1px solid transparent !important;
+    cursor: pointer !important;
+    font-size: 11px !important;
+    vertical-align: middle !important;
+    transition: transform 0.16s ease, background 0.16s ease, color 0.16s ease, box-shadow 0.16s ease !important;
+}
+.sol-level-box.level-b1 .framework-box ul li .fw-tts-btn {
+    background: #e0f2fe !important;
+    color: #0284c7 !important;
+    border-color: #bae6fd !important;
+}
+.sol-level-box.level-b1 .framework-box ul li .fw-tts-btn:hover,
+.sol-level-box.level-b1 .framework-box ul li .fw-tts-btn.playing {
+    background: #0284c7 !important;
+    color: #ffffff !important;
+    transform: scale(1.08) !important;
+    box-shadow: 0 2px 8px rgba(2, 132, 199, 0.35) !important;
+}
+.sol-level-box.level-b2 .framework-box ul li .fw-tts-btn {
+    background: #dcfce7 !important;
+    color: #059669 !important;
+    border-color: #bbf7d0 !important;
+}
+.sol-level-box.level-b2 .framework-box ul li .fw-tts-btn:hover,
+.sol-level-box.level-b2 .framework-box ul li .fw-tts-btn.playing {
+    background: #059669 !important;
+    color: #ffffff !important;
+    transform: scale(1.08) !important;
+    box-shadow: 0 2px 8px rgba(5, 150, 105, 0.35) !important;
+}
+.framework-box ul li .fw-opt.fw-opt-playing {
+    background: rgba(56, 189, 248, 0.08) !important;
+    border-radius: 8px !important;
+}
+.sol-level-box.level-b2 .framework-box ul li .fw-opt.fw-opt-playing {
+    background: rgba(16, 185, 129, 0.08) !important;
+}
+.framework-box ul li .fw-opt em:hover {
+    text-decoration: underline !important;
+    text-underline-offset: 2px !important;
+}
+@media print {
+    .framework-box ul li .fw-tts-btn {
+        display: none !important;
+    }
+}
+
+
 
 /* ==========================================================================
    UNIFIED TYPOGRAPHY SYSTEM (ĐỒNG BỘ FONT & SIZE CHỮ TOÀN WEBSITE) - SERIF / CÓ CHÂN)

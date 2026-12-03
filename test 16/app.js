@@ -2006,6 +2006,7 @@ function getSampleAnswersHTML(targetLevel) {
             const fwBox = clone.querySelector('.framework-box');
             if (fwBox) {
                 fwBox.style.display = 'block';
+                fwBox.querySelectorAll('.fw-tts-btn').forEach(el => el.remove());
                 frameworkHtml = fwBox.outerHTML;
             }
             clone.querySelectorAll('.translation-toggle, .translation-text, .framework-toggle, .framework-box, .tts-play-btn').forEach(el => el.remove());

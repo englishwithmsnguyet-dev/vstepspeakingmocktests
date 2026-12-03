@@ -2324,6 +2324,33 @@ h1, h2, h3, h4,
     background: rgba(167, 243, 208, 0.35) !important;
 }
 
+/* Stacked Suggestion Lines inside Cat-Paw Vocab Cards */
+.framework-box ul li strong {
+    margin-bottom: 5px !important;
+}
+.framework-box ul li .fw-opt {
+    position: relative !important;
+    display: block !important;
+    padding-left: 16px !important;
+    margin-top: 4px !important;
+    line-height: 1.65 !important;
+    text-align: left !important;
+}
+.framework-box ul li .fw-opt::before {
+    content: "\2022" !important;
+    position: absolute !important;
+    left: 4px !important;
+    top: 0 !important;
+    font-weight: 900 !important;
+}
+.sol-level-box.level-b1 .framework-box ul li .fw-opt::before {
+    color: #38bdf8 !important;
+}
+.sol-level-box.level-b2 .framework-box ul li .fw-opt::before {
+    color: #10b981 !important;
+}
+
+
 /* ==========================================================================
    UNIFIED TYPOGRAPHY SYSTEM (ĐỒNG BỘ FONT & SIZE CHỮ TOÀN WEBSITE) - SERIF / CÓ CHÂN)
    ========================================================================== */

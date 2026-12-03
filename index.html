@@ -1153,6 +1153,38 @@
         }
 
         // --- Practice History JS ---
+        function sniffHistoryAudioMime(bytes) {
+            if (!bytes || bytes.length < 4) return '';
+            if (bytes[0] === 0x1a && bytes[1] === 0x45 && bytes[2] === 0xdf && bytes[3] === 0xa3) return 'audio/webm';
+            if (bytes.length >= 8 && bytes[4] === 0x66 && bytes[5] === 0x74 && bytes[6] === 0x79 && bytes[7] === 0x70) return 'audio/mp4';
+            if (bytes[0] === 0x4f && bytes[1] === 0x67 && bytes[2] === 0x67 && bytes[3] === 0x53) return 'audio/ogg';
+            if (bytes.length >= 12 && bytes[0] === 0x52 && bytes[1] === 0x49 && bytes[2] === 0x46 && bytes[3] === 0x46 && bytes[8] === 0x57 && bytes[9] === 0x41 && bytes[10] === 0x56 && bytes[11] === 0x45) return 'audio/wav';
+            if ((bytes[0] === 0x49 && bytes[1] === 0x44 && bytes[2] === 0x33) || (bytes[0] === 0xff && (bytes[1] & 0xe0) === 0xe0)) return 'audio/mpeg';
+            return '';
+        }
+
+        async function normalizeHistoryAudioBlob(blob) {
+            if (!(blob instanceof Blob) || blob.size === 0) return blob;
+            try {
+                const buf = await blob.slice(0, 12).arrayBuffer();
+                const detected = sniffHistoryAudioMime(new Uint8Array(buf));
+                const current = String(blob.type || '').split(';')[0].trim().toLowerCase();
+                if (detected && detected !== current) {
+                    return new Blob([blob], { type: detected });
+                }
+            } catch (_) {}
+            return blob;
+        }
+
+        function getHistoryAudioExt(mimeType) {
+            const m = String(mimeType || '').toLowerCase();
+            if (m.includes('mp4') || m.includes('m4a') || m.includes('aac')) return 'm4a';
+            if (m.includes('ogg')) return 'ogg';
+            if (m.includes('wav')) return 'wav';
+            if (m.includes('mpeg') || m.includes('mp3')) return 'mp3';
+            return 'webm';
+        }
+
         async function loadPracticeHistory() {
             const container = document.getElementById('history-list-container');
             if (!container) return;
@@ -1180,18 +1212,20 @@
                 }
 
                 let htmlContent = "";
-                history.forEach(item => {
+                for (const item of history) {
                     const testNum = item.testId.toString().padStart(2, '0');
                     
                     // Generate audio rows or placeholders
                     const audioRows = [];
                     for (let p = 1; p <= 3; p++) {
-                        const blob = item.recordings[p];
+                        const rawBlob = item.recordings[p];
                         let playbackHtml = "";
-                        if (blob) {
-                            const url = URL.createObjectURL(blob);
-                            playbackHtml = `<audio controls src="${url}" style="height: 30px; width: 180px; max-width: 100%; outline: none;"></audio>
-                                            <a href="${url}" download="Test${testNum}_Part${p}_${item.studentName.replace(/\s+/g, '_')}.webm" title="Tải file" style="color: var(--color-violet); font-size: 14px;"><i class="fa-solid fa-download"></i></a>`;
+                        if (rawBlob) {
+                            const safeBlob = await normalizeHistoryAudioBlob(rawBlob);
+                            const url = URL.createObjectURL(safeBlob);
+                            const ext = getHistoryAudioExt(safeBlob.type);
+                            playbackHtml = `<audio controls preload="metadata" src="${url}" style="height: 30px; width: 180px; max-width: 100%; outline: none;"></audio>
+                                            <a href="${url}" download="Test${testNum}_Part${p}_${item.studentName.replace(/\s+/g, '_')}.${ext}" title="Tải file" style="color: var(--color-violet); font-size: 14px;"><i class="fa-solid fa-download"></i></a>`;
                         } else {
                             playbackHtml = `<span style="font-size: 12px; color: #94a3b8; font-style: italic;">Không ghi âm</span>`;
                         }
@@ -1220,7 +1254,7 @@
                             </div>
                         </div>
                     `;
-                });
+                }
                 container.innerHTML = htmlContent;
 
             } catch (err) {

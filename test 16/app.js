@@ -192,6 +192,61 @@ async function requestMicrophone() {
     }
 }
 
+let activeStopPromise = null;
+
+function getSupportedRecordingMimeType() {
+    if (typeof MediaRecorder === 'undefined' || typeof MediaRecorder.isTypeSupported !== 'function') {
+        return '';
+    }
+    const isSafari = /^((?!chrome|android|crios|fxios).)*safari/i.test(navigator.userAgent || '');
+    const candidates = isSafari
+        ? ['audio/mp4;codecs=mp4a.40.2', 'audio/mp4', 'audio/aac', 'audio/webm;codecs=opus', 'audio/webm']
+        : ['audio/webm;codecs=opus', 'audio/webm', 'audio/mp4;codecs=mp4a.40.2', 'audio/mp4', 'audio/ogg;codecs=opus'];
+    for (const mime of candidates) {
+        try {
+            if (MediaRecorder.isTypeSupported(mime)) return mime;
+        } catch (_) {}
+    }
+    return '';
+}
+
+function sniffAudioMimeFromBytes(bytes) {
+    if (!bytes || bytes.length < 4) return '';
+    // EBML / WebM: 1A 45 DF A3
+    if (bytes[0] === 0x1a && bytes[1] === 0x45 && bytes[2] === 0xdf && bytes[3] === 0xa3) return 'audio/webm';
+    // ISO BMFF / MP4 / M4A (Safari/iOS MediaRecorder): "ftyp" at offset 4..7
+    if (bytes.length >= 8 && bytes[4] === 0x66 && bytes[5] === 0x74 && bytes[6] === 0x79 && bytes[7] === 0x70) return 'audio/mp4';
+    // Ogg: "OggS"
+    if (bytes[0] === 0x4f && bytes[1] === 0x67 && bytes[2] === 0x67 && bytes[3] === 0x53) return 'audio/ogg';
+    // WAV: "RIFF" ... "WAVE"
+    if (bytes.length >= 12 && bytes[0] === 0x52 && bytes[1] === 0x49 && bytes[2] === 0x46 && bytes[3] === 0x46 && bytes[8] === 0x57 && bytes[9] === 0x41 && bytes[10] === 0x56 && bytes[11] === 0x45) return 'audio/wav';
+    // MP3: "ID3" or sync word
+    if ((bytes[0] === 0x49 && bytes[1] === 0x44 && bytes[2] === 0x33) || (bytes[0] === 0xff && (bytes[1] & 0xe0) === 0xe0)) return 'audio/mpeg';
+    return '';
+}
+
+async function normalizeAudioBlobForPlayback(blob) {
+    if (!(blob instanceof Blob) || blob.size === 0) return blob;
+    try {
+        const headerBuf = await blob.slice(0, 12).arrayBuffer();
+        const detected = sniffAudioMimeFromBytes(new Uint8Array(headerBuf));
+        const current = String(blob.type || '').split(';')[0].trim().toLowerCase();
+        if (detected && detected !== current) {
+            return new Blob([blob], { type: detected });
+        }
+    } catch (_) {}
+    return blob;
+}
+
+function getAudioExtensionFromMime(mimeType) {
+    const m = String(mimeType || '').toLowerCase();
+    if (m.includes('mp4') || m.includes('m4a') || m.includes('aac')) return 'm4a';
+    if (m.includes('ogg')) return 'ogg';
+    if (m.includes('wav')) return 'wav';
+    if (m.includes('mpeg') || m.includes('mp3')) return 'mp3';
+    return 'webm';
+}
+
 function startRecording(partNum) {
     if (!micStream) {
         fallbackVisualizer();
@@ -200,36 +255,75 @@ function startRecording(partNum) {
     
     try {
         currentRecordingPart = partNum;
-        recordedChunks = [];
-        mediaRecorder = new MediaRecorder(micStream);
+        const localChunks = [];
+        recordedChunks = localChunks;
+
+        const preferredMime = getSupportedRecordingMimeType();
+        let localRecorder;
+        try {
+            localRecorder = preferredMime
+                ? new MediaRecorder(micStream, { mimeType: preferredMime })
+                : new MediaRecorder(micStream);
+        } catch (_optErr) {
+            localRecorder = new MediaRecorder(micStream);
+        }
+        mediaRecorder = localRecorder;
+
+        let resolveStop;
+        activeStopPromise = new Promise(resolve => { resolveStop = resolve; });
         
-        mediaRecorder.ondataavailable = (e) => {
+        localRecorder.ondataavailable = (e) => {
             if (e.data && e.data.size > 0) {
-                recordedChunks.push(e.data);
+                localChunks.push(e.data);
             }
         };
         
-        mediaRecorder.onstop = () => {
-            const blob = new Blob(recordedChunks, { type: 'audio/webm' });
-            recordings[partNum] = blob;
-            saveActiveSession();
-            updateAudioPlayer(partNum, blob);
+        localRecorder.onstop = async () => {
+            try {
+                const chunkMime = (localChunks.find(c => c && c.type) || {}).type || '';
+                const rawMime = localRecorder.mimeType || chunkMime || preferredMime || '';
+                const cleanMime = rawMime.split(';')[0].trim() || (
+                    /^((?!chrome|android|crios|fxios).)*safari/i.test(navigator.userAgent || '')
+                        ? 'audio/mp4'
+                        : 'audio/webm'
+                );
+                const rawBlob = new Blob(localChunks, { type: cleanMime });
+                const safeBlob = await normalizeAudioBlobForPlayback(rawBlob);
+                recordings[partNum] = safeBlob;
+                saveActiveSession();
+                await updateAudioPlayer(partNum, safeBlob);
+            } catch (err) {
+                console.error(`Error finalizing recording for Part ${partNum}:`, err);
+            } finally {
+                if (resolveStop) resolveStop();
+            }
         };
         
-        mediaRecorder.start();
+        localRecorder.start();
         
         // Start animation frame visualizer
         if (visualizerId) cancelAnimationFrame(visualizerId);
         runVisualizerLoop();
     } catch (e) {
         console.error(`Error starting recording for Part ${partNum}:`, e);
+        activeStopPromise = null;
         fallbackVisualizer();
     }
 }
 
 function stopRecording(partNum) {
+    let stopWait = Promise.resolve();
     if (mediaRecorder && mediaRecorder.state !== 'inactive' && currentRecordingPart === partNum) {
-        mediaRecorder.stop();
+        const pending = activeStopPromise;
+        stopWait = pending
+            ? Promise.race([pending, new Promise(resolve => setTimeout(resolve, 2500))])
+            : Promise.resolve();
+        try {
+            mediaRecorder.stop();
+        } catch (e) {
+            console.warn(`Error stopping MediaRecorder for Part ${partNum}:`, e);
+            stopWait = Promise.resolve();
+        }
         currentRecordingPart = null;
     }
     // Stop visualizer bars
@@ -238,19 +332,32 @@ function stopRecording(partNum) {
         activeWaveform.classList.remove('active');
     }
     if (visualizerId) cancelAnimationFrame(visualizerId);
+    return stopWait;
 }
 
-function updateAudioPlayer(partNum, blob) {
+async function updateAudioPlayer(partNum, blob) {
     const audioEl = document.getElementById(`p${partNum}-audio`);
     const downloadEl = document.getElementById(`p${partNum}-download`);
-    if (audioEl && downloadEl) {
-        const audioURL = URL.createObjectURL(blob);
+    if (audioEl && downloadEl && blob) {
+        const safeBlob = await normalizeAudioBlobForPlayback(blob);
+        if (safeBlob !== blob) {
+            recordings[partNum] = safeBlob;
+        }
+        if (audioEl.dataset.objectUrl) {
+            try { URL.revokeObjectURL(audioEl.dataset.objectUrl); } catch (_) {}
+        }
+        const audioURL = URL.createObjectURL(safeBlob);
+        audioEl.dataset.objectUrl = audioURL;
         audioEl.src = audioURL;
+        audioEl.load();
+
+        const ext = getAudioExtensionFromMime(safeBlob.type);
         downloadEl.href = audioURL;
-        downloadEl.download = `VSTEP_Speaking_Part${partNum}_${studentName.replace(/\s+/g, '_')}.webm`;
+        downloadEl.download = `VSTEP_Speaking_Part${partNum}_${studentName.replace(/\s+/g, '_')}.${ext}`;
         
         // Visual indicator
-        audioEl.closest('.recording-item').style.opacity = '1';
+        const recItem = audioEl.closest('.recording-item');
+        if (recItem) recItem.style.opacity = '1';
     }
 }
 
@@ -519,8 +626,7 @@ function enterPart3Speaking() {
     startRecording(3);
     startTimer(TIMINGS.part3_speak, elements.p3TimeVal, elements.p3TimerRing, () => {
         playTimeUpChime();
-        stopRecording(3);
-        enterReview();
+        stopRecording(3).then(() => enterReview());
     });
 }
 
@@ -751,8 +857,7 @@ function initAppListeners() {
             enterPart3Speaking();
         } else if (currentScreen === 'part3_speak') {
             if (timerInterval) clearInterval(timerInterval);
-            stopRecording(3);
-            enterReview();
+            stopRecording(3).then(() => enterReview());
         }
     });
     

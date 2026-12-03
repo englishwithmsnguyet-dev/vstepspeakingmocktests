@@ -825,9 +825,11 @@
       }
     });
 
-    // Part 2
-    const p2El = document.querySelector("#view-part2 .situation-box .situation-desc");
-    const p2Text = p2El ? p2El.textContent.replace(/\s+/g, " ").trim() : "";
+    // Part 2 (hỗ trợ cả bản có .situation-desc lẫn Test 07–08 viết trực tiếp trong .situation-box)
+    const p2El =
+      document.querySelector("#view-part2 .situation-box .situation-desc") ||
+      document.querySelector("#view-part2 .situation-box");
+    const p2Text = p2El ? p2El.textContent.replace(/^Situation:\s*/i, "").replace(/\s+/g, " ").trim() : "";
 
     // Part 3
     const p3Header = document.querySelector("#view-part3 .topic-header .topic-desc");

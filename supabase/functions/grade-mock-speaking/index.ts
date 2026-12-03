@@ -580,7 +580,7 @@ YÊU CẦU CHẤM CHI TIẾT & ĐỐI CHIẾU SÁT ĐỀ BÀI CHO PART ${partNum
      * "original_sentence": nguyên văn câu thí sinh đã nói trong bản chép.
      * "pronunciation_note_vi": nhận xét cụ thể lỗi phát âm, nối âm lệch, trọng âm hoặc mất final sound gốc của riêng câu này (vd: nối "drink it" nghe thành "drink kid", đọc "often" thành "open", mất âm /s/ cuối "place"...; bỏ qua đuôi chia động từ -s/-es/-ed; nếu câu này đọc rõ ghi ngắn "Phát âm câu này khá rõ, dễ nghe.").
      * "grammar_vocab_note_vi": chỉ rõ mọi lỗi ngữ pháp, dùng nhầm từ khóa dạng đề (vd: đề hỏi factors nhưng nói benefit), thiếu chủ ngữ/động từ, câu cụt, sai mạo từ a/an/the, sai thì, lặp từ hoặc lỗi Vietlish của riêng câu này (nếu câu này đúng ngữ pháp, đúng ý đề & tự nhiên ghi ngắn "Ngữ pháp, từ vựng và ý đúng yêu cầu đề.").
-     * "improved_sentence": câu tiếng Anh sửa lại hoàn chỉnh, chuẩn dạng đề và tự nhiên ở Level ${level} (giữ sát ý thí sinh).
+     * "improved_sentence": câu tiếng Anh sửa lại hoàn chỉnh, chuẩn dạng đề và ĐÚNG CHỦ ĐỀ của đề bài (ví dụ đề hỏi về "green tea" thì câu sửa phải giữ đúng "green tea", TUYỆT ĐỐI KHÔNG tự đổi sang chủ đề khác như "coffee"!), tự nhiên ở Level ${level}.
      * "status": chỉ nhận "good" (câu đã ổn, đúng đề) hoặc "needs_fix" (câu có lỗi phát âm, ngữ pháp, Vietlish hoặc lệch từ khóa dạng đề).
 6. "prompt_checklist" (BẢNG ĐỐI CHIẾU TỪNG YÊU CẦU ĐỀ BÀI — BẮT BUỘC):
    - Liệt kê lần lượt từng yêu cầu cụ thể có trong đề bài Part ${partNum} đang chấm:
@@ -1338,6 +1338,7 @@ function formatSecMmSs(sec: number): string {
 async function transcribeWithGroqWhisper(params: {
   groqApiKeys: string[];
   signedAudioUrl: string;
+  promptText?: string;
 }): Promise<
   | { ok: true; transcript: string; timestampedDraft: string; isSilent: boolean; modelUsed: string }
   | { ok: false; error: string }
@@ -1347,17 +1348,21 @@ async function transcribeWithGroqWhisper(params: {
   }
 
   const whisperModels = ["whisper-large-v3", "whisper-large-v3-turbo"];
+  const shortTopicTerms = extractDeepgramKeyterms(String(params.promptText || "")).slice(0, 6);
   let lastErr = "Groq Whisper không phản hồi.";
 
   for (const apiKey of params.groqApiKeys.slice(0, 3)) {
     for (const modelName of whisperModels) {
       try {
-        // KHÔNG truyền `prompt` chứa nội dung đề bài sang Whisper vì Whisper rất hay bịa lại
-        // nguyên văn prompt (vd: "Three options are suggested A... B... C...") trong các khoảng lặng!
+        // Chỉ gửi tối đa 6 từ khóa chủ đề ngắn (KHÔNG gửi nguyên câu đề bài) để Whisper không bịa
+        // nhầm "green tea" thành "coffee machine", đồng thời tránh lặp lại câu đề trong khoảng lặng.
         const form = new FormData();
         form.append("model", modelName);
         form.append("url", params.signedAudioUrl);
         form.append("language", "en");
+        if (shortTopicTerms.length > 0) {
+          form.append("prompt", `VSTEP Speaking keywords: ${shortTopicTerms.join(", ")}.`);
+        }
         form.append("response_format", "verbose_json");
         form.append("temperature", "0");
 
@@ -1700,25 +1705,33 @@ async function callGeminiAudioGradeWithSingleKey(params: {
     }
 
     // ƯU TIÊN 3: GROQ WHISPER LARGE V3 (MIỄN PHÍ — NGHE GIỌNG NHỎ & PHÒNG ỒN RẤT TỐT)
+    // Không khoá cứng bản thô của Whisper: giữ timestampedDraft để Gemini nghe đối chiếu với đề thi,
+    // tránh Whisper nghe nhầm từ khoá đề (vd: "drink green tea" -> "ring the coffee machine").
+    let whisperTimedDraft = "";
     if (!isTranscriptLocked && params.groqApiKeys && params.groqApiKeys.length > 0 && params.signedAudioUrl) {
       const groqRes = await transcribeWithGroqWhisper({
         groqApiKeys: params.groqApiKeys,
-        signedAudioUrl: params.signedAudioUrl
+        signedAudioUrl: params.signedAudioUrl,
+        promptText: params.promptText
       });
       if (groqRes.ok && !groqRes.isSilent && countRealWords(groqRes.transcript) >= 2) {
         const gCheck = checkTranscriptMeaningful(groqRes.transcript);
         if (!gCheck.unintelligible && !isRepetitionLoopHallucination(gCheck.cleaned)) {
           step1Model = groqRes.modelUsed || "groq:whisper-large-v3";
           transcriptCheck = gCheck;
-          if (!isSuspiciouslySparse(gCheck.wordCount)) {
-            isTranscriptLocked = true;
-          }
+          whisperTimedDraft = (groqRes.timestampedDraft || groqRes.transcript).trim();
         }
       }
     }
 
-    // ƯU TIÊN 4: DEEPGRAM NOVA-3 (CHỈ KHOÁ KHI ĐỦ CHỮ — KHÔNG KHOÁ NẾU BỎ SÓT QUÁ NHIỀU TRÊN FILE DÀI)
-    if (!isTranscriptLocked && params.deepgramApiKeys && params.deepgramApiKeys.length > 0 && params.signedAudioUrl) {
+    // ƯU TIÊN 4: DEEPGRAM NOVA-3 (CHỈ CHẠY KHI CHƯA CÓ WHISPER HOẶC WHISPER QUÁ THƯA CHỮ)
+    if (
+      !isTranscriptLocked &&
+      (transcriptCheck.unintelligible || isSuspiciouslySparse(transcriptCheck.wordCount)) &&
+      params.deepgramApiKeys &&
+      params.deepgramApiKeys.length > 0 &&
+      params.signedAudioUrl
+    ) {
       const dgRes = await transcribeWithDeepgramNova3({
         deepgramApiKeys: params.deepgramApiKeys,
         signedAudioUrl: params.signedAudioUrl,
@@ -1744,21 +1757,28 @@ async function callGeminiAudioGradeWithSingleKey(params: {
       }
     }
 
-    // ƯU TIÊN 5 (DỰ PHÒNG CUỐI): Gemini fallback (chỉ chạy nếu bản hiện tại rỗng hoặc quá thưa chữ trên file dài)
-    if (!isTranscriptLocked && (transcriptCheck.unintelligible || isSuspiciouslySparse(transcriptCheck.wordCount)) && uploaded) {
-      const anchorSection =
-        !transcriptCheck.unintelligible && transcriptCheck.cleaned
-          ? `PARTIAL ANCHOR WORDS DETECTED BY ASR (use as clues, listen carefully to fill in ALL missing parts from 0:00 to the end):\n"""\n${transcriptCheck.cleaned.slice(0, 1500)}\n"""\n\n`
-          : "";
+    // ƯU TIÊN 5: GEMINI VERIFICATION (ĐỐI CHIẾU BẢN NHÁP WHISPER VỚI FILE AUDIO + ĐỀ THI VSTEP)
+    // Khi Groq Whisper đã nghe được khung bài nói -> Gemini nghe lại audio + kiểm tra đề thi để sửa
+    // các chỗ Whisper nghe lệch âm tiếng Việt (như "coffee machine" -> "green tea") mà vẫn giữ đủ mọi câu!
+    if (
+      !isTranscriptLocked &&
+      (whisperTimedDraft || transcriptCheck.unintelligible || isSuspiciouslySparse(transcriptCheck.wordCount)) &&
+      uploaded
+    ) {
+      const draftToVerify = whisperTimedDraft || (!transcriptCheck.unintelligible ? transcriptCheck.cleaned : "");
+      const anchorSection = draftToVerify
+        ? `ROUGH ACOUSTIC ASR DRAFT (has good coverage across the recording, BUT ASR lacked full VSTEP topic context and may mishear Vietnamese-accented words — e.g. hearing 'drink green tea' as 'ring the coffee machine', 'often' as 'open', or 'helps' as 'says'):\n"""\n${draftToVerify.slice(0, 2600)}\n"""\n\n`
+        : "";
       const fallbackPrompt =
-        "You are a verbatim English speech-to-text transcriber specialized in Vietnamese students taking VSTEP Speaking exams.\n\n" +
+        "You are a verbatim English speech-to-text verifier specialized in Vietnamese VSTEP Speaking exams.\n\n" +
         contextSection +
         anchorSection +
-        "STRICT RULES:\n" +
-        "1. Listen from 0:00 to the very end, ignore classroom noise, silences, and Vietnamese background talk.\n" +
-        "2. Transcribe ONLY the main student's spoken English verbatim (preserve real grammar mistakes, missing articles/prepositions, and hesitations; NEVER rewrite sentences into polished English and NEVER invent answers).\n" +
-        "3. Use the exam topic context ONLY to avoid nonsensical mishearings of Vietnamese-accented linking (e.g., if the student says 'drink it', 'often', 'helps me', 'green tea', 'crowded place', do not transcribe random words like 'drink kid', 'open', 'says me' unless the student clearly mispronounced them).\n" +
-        "4. Output ONLY plain English text or NO_AUDIBLE_SPEECH.";
+        "STRICT VERIFICATION RULES:\n" +
+        "1. Listen to the ENTIRE attached audio from 0:00 to the end and verify the ASR draft above line by line.\n" +
+        "2. Keep ALL spoken English content from the student in chronological order (do NOT drop quiet sections that the ASR draft captured, and do NOT invent answers not spoken in the audio).\n" +
+        "3. Fix obvious acoustic mishearings/nonsense in the ASR draft by listening to the audio together with the VSTEP topic context (for example, if the topic is 'green tea' and ASR guessed 'coffee machine' or 'ring ring', write what the student actually said like 'drink green tea').\n" +
+        "4. Preserve the student's real grammar mistakes, missing articles/prepositions, and hesitations verbatim.\n" +
+        "5. Output ONLY clean plain English transcript text (no timestamps, no commentary) or NO_AUDIBLE_SPEECH.";
 
       const fbRes = await callModel(
         [
@@ -1773,11 +1793,14 @@ async function callGeminiAudioGradeWithSingleKey(params: {
       );
       if (fbRes.ok) {
         const fbCheck = checkTranscriptMeaningful(fbRes.rawText);
+        const minAcceptableWords = whisperTimedDraft
+          ? Math.max(4, Math.floor(transcriptCheck.wordCount * 0.65))
+          : transcriptCheck.wordCount + 1;
         if (
           !fbCheck.unintelligible &&
           !isRepetitionLoopHallucination(fbCheck.cleaned) &&
           !WHISPER_SILENCE_HALLUCINATIONS.some(rx => rx.test(fbCheck.cleaned)) &&
-          fbCheck.wordCount > transcriptCheck.wordCount
+          fbCheck.wordCount >= minAcceptableWords
         ) {
           step1Model = step1Model ? `${step1Model}+${fbRes.modelUsed}` : fbRes.modelUsed;
           transcriptCheck = fbCheck;

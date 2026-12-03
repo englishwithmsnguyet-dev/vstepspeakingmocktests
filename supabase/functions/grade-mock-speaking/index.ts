@@ -1142,15 +1142,15 @@ async function transcribeWithDeepgramNova3(params: {
   let lastErr = "Deepgram Nova-3 không phản hồi.";
 
   for (const apiKey of params.deepgramApiKeys.slice(0, 3)) {
-    const runCall = async (includeKeyterms: boolean) => {
+    const runCall = async (dgModel: string, includeKeyterms: boolean) => {
       const qs = new URLSearchParams({
-        model: "nova-3",
+        model: dgModel,
         language: "en",
         smart_format: "true",
         punctuate: "true",
         filler_words: "false"
       });
-      if (includeKeyterms && keyterms.length > 0) {
+      if (includeKeyterms && keyterms.length > 0 && dgModel === "nova-3") {
         for (const kt of keyterms) {
           qs.append("keyterm", kt);
         }
@@ -1167,16 +1167,21 @@ async function transcribeWithDeepgramNova3(params: {
     };
 
     try {
-      let res = await runCall(true);
+      let usedModel = "nova-3";
+      let res = await runCall("nova-3", true);
       // Nếu Deepgram từ chối tham số keyterm (HTTP 400), tự động gọi lại không kèm keyterm
       if (!res.ok && res.status === 400 && keyterms.length > 0) {
-        res = await runCall(false);
+        res = await runCall("nova-3", false);
+      }
+      // Dự phòng sang nova-2 nếu nova-3 chưa mở trên project
+      if (!res.ok && (res.status === 400 || res.status === 403 || res.status === 404)) {
+        usedModel = "nova-2";
+        res = await runCall("nova-2", false);
       }
 
       if (!res.ok) {
-        const errTxt = (await res.text().catch(() => "")).slice(0, 160);
-        lastErr = `Deepgram Nova-3 (${res.status}): ${errTxt}`;
-        if (res.status === 401 || res.status === 403) continue;
+        const errTxt = (await res.text().catch(() => "")).slice(0, 140);
+        lastErr = `DG(${res.status}): ${errTxt}`;
         continue;
       }
 
@@ -1184,6 +1189,7 @@ async function transcribeWithDeepgramNova3(params: {
       const rawTranscript = String(
         data?.results?.channels?.[0]?.alternatives?.[0]?.transcript || ""
       )
+        .replace(/<[^>]+>/g, " ")
         .replace(/\s{2,}/g, " ")
         .trim();
 
@@ -1197,10 +1203,10 @@ async function transcribeWithDeepgramNova3(params: {
         ok: true,
         transcript: isSilent ? "" : cleanTranscript,
         isSilent,
-        modelUsed: "deepgram:nova-3"
+        modelUsed: `deepgram:${usedModel}`
       };
     } catch (err) {
-      lastErr = err instanceof Error ? err.message : "Lỗi kết nối Deepgram Nova-3.";
+      lastErr = err instanceof Error ? err.message : "Lỗi kết nối Deepgram.";
     }
   }
 
@@ -1515,7 +1521,11 @@ async function callGeminiAudioGradeWithSingleKey(params: {
 
   try {
     const checkTranscriptMeaningful = (raw: string) => {
-      const cleaned = raw.replace(/^["'“]+|["'”]+$/g, "").trim();
+      const cleaned = raw
+        .replace(/<[^>]+>/g, " ")
+        .replace(/^["'“]+|["'”]+$/g, "")
+        .replace(/\s{2,}/g, " ")
+        .trim();
       const wordCount = countRealWords(cleaned);
       const unintelligible =
         !cleaned ||
@@ -1543,6 +1553,7 @@ async function callGeminiAudioGradeWithSingleKey(params: {
     let transcriptCheck = { cleaned: "", unintelligible: true, wordCount: 0 };
     let isTranscriptLocked = false;
     let lastStep1Err: { ok: false; status: number; error: string } | null = null;
+    let dgDiagErr = "";
 
     // ƯU TIÊN 1: BẢN CHÉP DO GIÁO VIÊN TRỰC TIẾP CHỈNH SỬA (teacher:override)
     const cleanOverride = String(params.overrideTranscript || "").replace(/\s{2,}/g, " ").trim();
@@ -1555,8 +1566,29 @@ async function callGeminiAudioGradeWithSingleKey(params: {
       }
     }
 
-    // ƯU TIÊN 2 (CHÍNH — GEMINI 2.5 PRO / 2.5 FLASH MULTIMODAL NGHE TRỰC TIẾP FILE WAV + ĐỀ THI VSTEP):
-    // Không trộn bản nháp sai của ASR thuần âm học để Pro/Flash nghe trực tiếp sóng âm chuẩn nhất!
+    // ƯU TIÊN 2: DEEPGRAM NOVA-3 (NẾU ĐÃ CẤU HÌNH DEEPGRAM_API_KEY)
+    // Chạy trước Gemini Step 1 -> không tốn lượt Gemini Free Tier & chuyên lọc tiếng ồn phòng học!
+    if (!isTranscriptLocked && params.deepgramApiKeys && params.deepgramApiKeys.length > 0 && params.signedAudioUrl) {
+      const dgRes = await transcribeWithDeepgramNova3({
+        deepgramApiKeys: params.deepgramApiKeys,
+        signedAudioUrl: params.signedAudioUrl,
+        promptText: params.promptText
+      });
+      if (dgRes.ok && !dgRes.isSilent && countRealWords(dgRes.transcript) >= 2) {
+        const dgCheck = checkTranscriptMeaningful(dgRes.transcript);
+        if (!dgCheck.unintelligible) {
+          step1Model = dgRes.modelUsed;
+          transcriptCheck = dgCheck;
+          isTranscriptLocked = true;
+        }
+      } else if (!dgRes.ok) {
+        dgDiagErr = dgRes.error;
+      } else {
+        dgDiagErr = "DG trả về im lặng/ít chữ";
+      }
+    }
+
+    // ƯU TIÊN 3: GEMINI 2.5 PRO / 2.5 FLASH MULTIMODAL NGHE TRỰC TIẾP FILE AUDIO + ĐỀ THI VSTEP
     if (!isTranscriptLocked && uploaded) {
       const proTranscribePrompt =
         "You are a world-class verbatim English speech-to-text transcriber specialized in Vietnamese students taking VSTEP Speaking exams in noisy/reverberant classrooms.\n\n" +
@@ -1630,25 +1662,7 @@ async function callGeminiAudioGradeWithSingleKey(params: {
       }
     }
 
-    // ƯU TIÊN 3 (DỰ PHÒNG TỰ ĐỘNG KHI CHƯA BẬT BILLING / HẾT QUOTA PRO & FLASH):
-    // 3a) Deepgram Nova-3 (nếu có DEEPGRAM_API_KEY)
-    if (!isTranscriptLocked && params.deepgramApiKeys && params.deepgramApiKeys.length > 0) {
-      const dgRes = await transcribeWithDeepgramNova3({
-        deepgramApiKeys: params.deepgramApiKeys,
-        signedAudioUrl: params.signedAudioUrl,
-        promptText: params.promptText
-      });
-      if (dgRes.ok && !dgRes.isSilent && countRealWords(dgRes.transcript) >= 2) {
-        const dgCheck = checkTranscriptMeaningful(dgRes.transcript);
-        if (!dgCheck.unintelligible) {
-          step1Model = dgRes.modelUsed;
-          transcriptCheck = dgCheck;
-          isTranscriptLocked = true;
-        }
-      }
-    }
-
-    // 3b) Dự phòng cuối: Groq Whisper + Gemini lite
+    // ƯU TIÊN 4 (DỰ PHÒNG CUỐI): Groq Whisper + Gemini lite
     if (!isTranscriptLocked && transcriptCheck.unintelligible && uploaded) {
       let whisperDraft = "";
       let whisperClean = "";
@@ -1825,7 +1839,9 @@ async function callGeminiAudioGradeWithSingleKey(params: {
       model_step2: step2Model,
       words_step1: step1WordCount,
       words_step2: step2WordCount,
-      words_final: countRealWords(finalTranscript)
+      words_final: countRealWords(finalTranscript),
+      ...(dgDiagErr ? { dg_err: dgDiagErr } : {}),
+      dg_keys: params.deepgramApiKeys ? params.deepgramApiKeys.length : 0
     };
     return { ok: true as const, parsed };
   } finally {

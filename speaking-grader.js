@@ -442,6 +442,8 @@
                   partObj._meta.file_bytes ? (Number(partObj._meta.file_bytes) / 1024).toFixed(0) + " KB" : "?"
                 } · Chép lời: ${escapeHtml(partObj._meta.model_step1 || "?")}${
                   partObj._meta.model_step2 ? ` · Chấm bài: ${escapeHtml(partObj._meta.model_step2)}` : ""
+                }${
+                  partObj._meta.dg_err ? ` · ⚠️ ${escapeHtml(partObj._meta.dg_err)}` : ""
                 }
               </div>`
             : ""

@@ -196,7 +196,7 @@ grant execute on function public.teacher_release_mock_review_now(text) to authen
 --   '*/5 * * * *',
 --   $$
 --   select net.http_post(
---     url := 'https://cssfktsmqyadgzjakgbo.supabase.co/functions/v1/grade-mock-speaking',
+--     url := 'https://fgovkepicbypvjvpcvvh.supabase.co/functions/v1/grade-mock-speaking',
 --     headers := jsonb_build_object(
 --       'Content-Type', 'application/json',
 --       'x-cron-secret', 'THAY_BANG_CRON_SECRET_CUA_BAN'

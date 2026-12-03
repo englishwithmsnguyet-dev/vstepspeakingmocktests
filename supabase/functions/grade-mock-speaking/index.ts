@@ -524,13 +524,19 @@ QUY TẮC ĐẶC BIỆT BẮT BUỘC PHẢI TUÂN THỦ:
     * 9.00 – 10.00: "Đạt C1"
   + TUYỆT ĐỐI KHÔNG viết con số điểm (ví dụ 5.5/10, 6.25 điểm...) trong "overall_comment", "level_assessment" hay "criteria".
 
-YÊU CẦU CHẤM CHI TIẾT CHO PART ${partNum}:
-1. Bố cục & Độ hoàn thành yêu cầu đề: ${structureGuide}
+YÊU CẦU CHẤM CHI TIẾT & RÀ SOÁT TỪNG CÂU CHO PART ${partNum}:
+1. Bố cục & Độ hoàn thành yêu cầu đề: ${structureGuide} (Nếu thí sinh bỏ sót câu hỏi hoặc thiếu ý trong đề, PHẢI chỉ rõ câu nào bị bỏ sót trong "coherence_logic" và "idea_expansions").
 2. Định hướng trình độ: ${levelGuidance}
-3. "pronunciation_fixes": tối đa 4 TỪ KHÁC NHAU phát âm chưa chuẩn hoặc mất final sound gốc (mỗi từ chỉ 1 lần, kèm US IPA & mẹo đọc; không liệt kê đuôi chia động từ -s/-es/-ed). Nếu phát âm tốt trả về [].
-4. "language_corrections": tối đa 6 mục sửa tiêu biểu. "original" trích NGUYÊN VĂN cụm 2–10 từ trong "recognized_transcript"; "category" chỉ nhận đúng 1 trong 3 nhãn: "Vietlish", "Từ vựng tự nhiên", hoặc "Ngữ pháp".
-5. "idea_expansions": tối đa 3 mục chỉ rõ chỗ ý tưởng còn "cụt", thiếu phần nào kèm 1–2 câu tiếng Anh mẫu chuẩn Level ${level} và nghĩa tiếng Việt.
-6. "natural_spoken_version": viết lại 1 bài nói mẫu hoàn chỉnh, tự nhiên ở chuẩn Level ${level} dựa trên CHÍNH Ý TƯỞNG GỐC của thí sinh.
+3. "pronunciation_fixes": chọn 3–6 TỪ KHÁC NHAU (tối đa 6 từ) mà thí sinh phát âm chưa chuẩn, đọc lệch sang từ khác (vd: "often" nghe thành "open", "helps" nghe thành "says", "drink it" nghe thành "drink kid"), sai trọng âm hoặc mất final sound gốc (mỗi từ chỉ 1 lần, kèm US IPA & mẹo đọc cụ thể; không liệt kê đuôi chia động từ -s/-es/-ed). Nếu phát âm thật sự chuẩn trả về [].
+4. "language_corrections" (CHẤM KỸ TỪNG CÂU — TUYỆT ĐỐI KHÔNG SỬA SƠ SÀI):
+   - Rà soát LẦN LƯỢT từng câu từ đầu đến cuối "recognized_transcript" và liệt kê ĐẦY ĐỦ các lỗi rõ ràng (tối đa 10 mục; nếu bài có 5–8 lỗi thật sự thì PHẢI sửa đủ cả 5–8 lỗi, KHÔNG dừng sớm ở 2–3 lỗi!).
+   - BẮT BUỘC sửa tất cả các nhóm lỗi sau nếu xuất hiện trong bài:
+     * Lỗi lặp từ / đọc lệch nghĩa / nối âm sai làm sai từ (vd: "drink drink kid" / "drink kid" -> "drink it", "I open green tea" -> "I often drink green tea", "It says me" -> "It helps me").
+     * Lỗi cấu trúc câu & ngữ pháp: thiếu chủ ngữ/động từ, câu cụt ("After a busy day or feel tired" -> "after a busy day or when I feel tired"), sai trật tự từ ("I ever have been" -> "I have been"), thiếu/sai mạo từ a/an/the ("to crowded place" -> "to a crowded place", "the healthy lifestyle" -> "a healthy lifestyle"), sai chia to be hoặc sai thì rõ ràng ("When I were there, I feel" -> "When I was there, I felt").
+     * Lỗi Vietlish / diễn đạt không tự nhiên hoặc sai nghĩa ("it's happy with my mind" -> "it makes me feel happy" / "it puts me in a good mood").
+   - "original" PHẢI trích NGUYÊN VĂN cụm 2–12 từ xuất hiện chính xác trong "recognized_transcript" (giữ đúng từng chữ cái để hệ thống gạch đỏ/xanh trực tiếp lên bản chép); "category" chỉ nhận đúng 1 trong 3 nhãn: "Vietlish", "Từ vựng tự nhiên", hoặc "Ngữ pháp".
+5. "idea_expansions": tối đa 4 mục chỉ rõ chỗ ý tưởng còn "cụt" hoặc câu hỏi bị thí sinh bỏ sót, kèm 1–2 câu tiếng Anh mẫu chuẩn Level ${level} và nghĩa tiếng Việt.
+6. "natural_spoken_version": viết lại 1 bài nói mẫu hoàn chỉnh, tự nhiên ở chuẩn Level ${level} dựa trên CHÍNH Ý TƯỞNG GỐC của thí sinh (bổ sung ngắn gọn nếu thí sinh bỏ sót câu hỏi).
 7. Nếu file ghi âm im lặng / chỉ có tiếng ồn / không có tiếng Anh: đặt "internal_score": 0, "estimated_band": "Chưa đạt B1", nhắc nhẹ thí sinh kiểm tra micro và gợi ý cách trả lời.
 
 TRẢ VỀ DUY NHẤT MỘT JSON HỢP LỆ (không bọc markdown):
@@ -637,7 +643,7 @@ function normalizePartReview(raw: Record<string, unknown>, partNum: 1 | 2 | 3) {
           seenPronWords.add(k);
           return true;
         })
-        .slice(0, 4)
+        .slice(0, 6)
     : [];
 
   const seenLangKeys = new Set<string>();
@@ -658,7 +664,7 @@ function normalizePartReview(raw: Record<string, unknown>, partNum: 1 | 2 | 3) {
           seenLangKeys.add(k);
           return true;
         })
-        .slice(0, 6)
+        .slice(0, 10)
         .map((c: { original: string; corrected: string; category: string; explanation_vi: string }, idx: number) => ({
           id: idx + 1,
           ...c
@@ -674,7 +680,7 @@ function normalizePartReview(raw: Record<string, unknown>, partNum: 1 | 2 | 3) {
           meaning_vi: String(it?.meaning_vi || "").trim()
         }))
         .filter((it: { suggested_en: string; issue_vi: string }) => it.suggested_en || it.issue_vi)
-        .slice(0, 3)
+        .slice(0, 4)
     : [];
 
   const critObj = (raw?.criteria && typeof raw.criteria === "object" ? raw.criteria : {}) as Record<string, unknown>;
@@ -1607,10 +1613,14 @@ async function callGeminiAudioGradeWithSingleKey(params: {
         ? `ROUGH WHISPER ACOUSTIC DRAFT (verify against audio and delete any hallucinations):\n"""\n${whisperDraft.slice(0, 2600)}\n"""\n\n`
         : "";
       const fallbackPrompt =
-        "You are a verbatim English speech-to-text transcriber for Vietnamese VSTEP Speaking students.\n\n" +
+        "You are a verbatim English speech-to-text transcriber specialized in Vietnamese students taking VSTEP Speaking exams.\n\n" +
         contextSection +
         whisperSection +
-        "Listen from 0:00 to the very end, ignore classroom noise/silences/Vietnamese chatter, transcribe ONLY the main student's spoken English verbatim (preserve grammar mistakes, never invent answers). Output ONLY plain English text or NO_AUDIBLE_SPEECH.";
+        "STRICT RULES:\n" +
+        "1. Listen from 0:00 to the very end, ignore classroom noise, silences, and Vietnamese background talk.\n" +
+        "2. Transcribe ONLY the main student's spoken English verbatim (preserve real grammar mistakes, missing articles/prepositions, and hesitations; NEVER rewrite sentences into polished English and NEVER invent answers).\n" +
+        "3. Use the exam topic context ONLY to avoid nonsensical mishearings of Vietnamese-accented linking (e.g., if the student says 'drink it', 'often', 'helps me', 'green tea', 'crowded place', do not transcribe random words like 'drink kid', 'open', 'says me' unless the student clearly mispronounced them).\n" +
+        "4. Output ONLY plain English text or NO_AUDIBLE_SPEECH.";
 
       const fbRes = await callModel(
         [
@@ -1694,8 +1704,8 @@ async function callGeminiAudioGradeWithSingleKey(params: {
         attempt === 0
           ? gradingPrompt
           : `${gradingPrompt}\n\nLƯU Ý BẮT BUỘC: Trả về ĐÚNG 1 đối tượng JSON chuẩn RFC 8259, không có dấu phẩy thừa trước } hoặc ], mọi chuỗi phải escape dấu ngoặc kép đúng chuẩn.`;
-      // Giới hạn thinkingBudget để model chấm nhanh Part 3 dài (~10-15s) không bị suy luận quá lâu gây timeout
-      const step2ThinkingBudget = attempt === 0 ? (isTranscriptLocked ? 512 : 1024) : 0;
+      // Giới hạn thinkingBudget hợp lý để rà soát kỹ từng câu mà không bị timeout
+      const step2ThinkingBudget = attempt === 0 ? 1024 : 0;
       const step2Parts: Array<Record<string, unknown>> = uploaded
         ? [
             { fileData: { mimeType: uploaded.mimeType, fileUri: uploaded.fileUri } },

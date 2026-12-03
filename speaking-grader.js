@@ -484,10 +484,14 @@
                 ${sentenceReviews
                   .map((sr, idx) => {
                     const isGood = sr.status === "good";
+                    const secLabel = String(sr.section_label || "").trim();
                     return `
                   <div class="sg-sent-card ${isGood ? "good" : "needs-fix"}">
                     <div class="sg-sent-head">
-                      <span class="sg-sent-num">Câu ${idx + 1}</span>
+                      <div class="sg-sent-head-left">
+                        <span class="sg-sent-num">Câu ${idx + 1}</span>
+                        ${secLabel ? `<span class="sg-sent-section">${escapeHtml(secLabel)}</span>` : ""}
+                      </div>
                       <span class="sg-sent-status ${isGood ? "good" : "needs-fix"}">${isGood ? "✓ Câu ổn" : "🔧 Cần chỉnh"}</span>
                     </div>
                     ${

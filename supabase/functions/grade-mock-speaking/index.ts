@@ -403,6 +403,7 @@ const PART_REVIEW_RESPONSE_SCHEMA = {
       items: {
         type: "OBJECT",
         properties: {
+          section_label: { type: "STRING" },
           original_sentence: { type: "STRING" },
           pronunciation_note_vi: { type: "STRING" },
           grammar_vocab_note_vi: { type: "STRING" },
@@ -410,6 +411,7 @@ const PART_REVIEW_RESPONSE_SCHEMA = {
           status: { type: "STRING" }
         },
         required: [
+          "section_label",
           "original_sentence",
           "pronunciation_note_vi",
           "grammar_vocab_note_vi",
@@ -577,13 +579,16 @@ YÊU CẦU CHẤM CHI TIẾT & ĐỐI CHIẾU SÁT ĐỀ BÀI CHO PART ${partNum
      * Lỗi cấu trúc câu & ngữ pháp: thiếu chủ ngữ/động từ, câu cụt ("After a busy day or feel tired" -> "after a busy day or when I feel tired"), sai trật tự từ ("I ever have been" -> "I have been"), thiếu/sai mạo từ a/an/the ("to crowded place" -> "to a crowded place", "the healthy lifestyle" -> "a healthy lifestyle"), sai chia to be hoặc sai thì rõ ràng ("When I were there, I feel" -> "When I was there, I felt").
      * Lỗi Vietlish / diễn đạt không tự nhiên hoặc sai nghĩa ("it's happy with my mind" -> "it makes me feel happy" / "it puts me in a good mood").
    - "original" PHẢI trích NGUYÊN VĂN cụm 2–12 từ xuất hiện chính xác trong "recognized_transcript" (giữ đúng từng chữ cái để hệ thống gạch đỏ/xanh trực tiếp lên bản chép); "category" chỉ nhận đúng 1 trong 3 nhãn: "Vietlish", "Từ vựng tự nhiên", hoặc "Ngữ pháp".
-5. "sentence_reviews" (MỔ XẺ CHI TIẾT TỪNG CÂU — BẮT BUỘC):
-   - Tách toàn bộ bài nói trong "recognized_transcript" thành từng câu/ý nói hoàn chỉnh theo đúng thứ tự từ đầu đến cuối (tối đa 12 câu; gộp các lời dẫn ngắn như "Number one. Yes, I do." vào cùng câu trả lời đi kèm; không bỏ sót câu nào thí sinh đã nói!).
-   - Với MỖI CÂU, ghi rõ đủ 5 trường:
-     * "original_sentence": nguyên văn câu thí sinh đã nói trong bản chép.
+5. "sentence_reviews" (MỔ XẺ CHI TIẾT TỪNG CÂU — BẮT BUỘC ĐẦY ĐỦ 100%, CẤM BỎ SÓT / NHẢY CÓC):
+   - Tách toàn bộ bài nói trong "recognized_transcript" thành từng câu/ý nói hoàn chỉnh THEO ĐÚNG THỨ TỰ TUẦN TỰ từ câu đầu đến câu cuối cùng (tối đa 18 câu; KHÔNG ĐƯỢC bỏ sót hay nhảy cóc bất kỳ câu nào ở giữa như câu cuối Topic 1 hoặc câu đầu Topic 2, và TUYỆT ĐỐI KHÔNG cắt cụt nửa câu bỏ mất vế sau!).
+   - Với MỖI CÂU, ghi rõ đủ 6 trường:
+     * "section_label": ghi chính xác câu này thuộc phần/chủ đề/câu hỏi nào:
+       + Ở Part 1: bám thật chặt theo lời dẫn chuyển chủ đề ("Let's talk about ...") và ("Number one / two / three") trong bài nói (ví dụ: "Topic 1 (Green tea) · Number 1", "Topic 1 (Green tea) · Number 3", "Topic 2 (Crowded place) · Number 1"). Chú ý: mọi câu giải thích đứng TRƯỚC lời chuyển "Let's talk about [Topic 2]" vẫn thuộc Topic 1 (ví dụ vẫn thuộc Number 3 của Topic 1), TUYỆT ĐỐI KHÔNG gán nhầm sang Topic 2!
+       + Ở Part 2 / Part 3: ghi ngắn gọn phần bố cục (ví dụ: "Mở bài", "Thân bài - Lý do chọn", "Phản biện 2 phương án", "Kết bài", "Ý 1", "Follow-up").
+     * "original_sentence": nguyên văn trọn vẹn cả câu thí sinh đã nói trong bản chép (có thể giữ lời dẫn ngắn như "Number three. ..." để dễ đối chiếu, KHÔNG cắt nửa chừng).
      * "pronunciation_note_vi": nhận xét cụ thể lỗi phát âm, nối âm lệch, trọng âm hoặc mất final sound gốc của riêng câu này (vd: nối "drink it" nghe thành "drink kid", đọc "often" thành "open", mất âm /s/ cuối "place"...; bỏ qua đuôi chia động từ -s/-es/-ed; nếu câu này đọc rõ ghi ngắn "Phát âm câu này khá rõ, dễ nghe.").
      * "grammar_vocab_note_vi": chỉ rõ mọi lỗi ngữ pháp, nói lạc chủ đề (vd: đề hỏi *green tea* nhưng nói *coffee*), dùng nhầm từ khóa dạng đề (vd: đề hỏi factors nhưng nói benefit), thiếu chủ ngữ/động từ, câu cụt, sai mạo từ a/an/the, sai thì, lặp từ hoặc lỗi Vietlish của riêng câu này (nếu câu này đúng ngữ pháp, đúng ý đề & tự nhiên ghi ngắn "Ngữ pháp, từ vựng và ý đúng yêu cầu đề.").
-     * "improved_sentence": câu tiếng Anh sửa lại hoàn chỉnh, chuẩn dạng đề và ĐÚNG CHỦ ĐỀ của đề bài (ví dụ đề hỏi về "green tea" thì kể cả khi thí sinh lỡ nói nhầm sang "coffee", câu sửa PHẢI chỉnh lại thành "green tea", TUYỆT ĐỐI KHÔNG giữ "coffee"!), tự nhiên ở Level ${level}.
+     * "improved_sentence": câu tiếng Anh sửa lại hoàn chỉnh cả câu (giữ trọn ý chính cả vế đầu và vế sau), chuẩn dạng đề và ĐÚNG CHỦ ĐỀ của đề bài (ví dụ đề hỏi về "green tea" thì kể cả khi thí sinh lỡ nói nhầm sang "coffee", câu sửa PHẢI chỉnh lại thành "green tea", TUYỆT ĐỐI KHÔNG giữ "coffee"!), tự nhiên ở Level ${level}.
      * "status": chỉ nhận "good" (câu đã ổn, đúng đề) hoặc "needs_fix" (câu có lỗi phát âm, ngữ pháp, Vietlish, lạc chủ đề hoặc lệch từ khóa dạng đề).
 6. "prompt_checklist" (BẢNG ĐỐI CHIẾU TỪNG YÊU CẦU ĐỀ BÀI — BẮT BUỘC):
    - Liệt kê lần lượt từng yêu cầu cụ thể có trong đề bài Part ${partNum} đang chấm:
@@ -626,7 +631,8 @@ TRẢ VỀ DUY NHẤT MỘT JSON HỢP LỆ (không bọc markdown):
   ],
   "sentence_reviews": [
     {
-      "original_sentence": "Nguyên văn 1 câu thí sinh đã nói",
+      "section_label": "Topic 1 · Number 1 (hoặc Mở bài / Ý 1)",
+      "original_sentence": "Nguyên văn trọn vẹn 1 câu thí sinh đã nói",
       "pronunciation_note_vi": "Nhận xét phát âm & nối âm của câu này",
       "grammar_vocab_note_vi": "Nhận xét ngữ pháp, dùng từ/dạng đề & Vietlish của câu này",
       "improved_sentence": "Câu nói lại chuẩn tự nhiên và đúng đề ở Level ${level}",
@@ -746,6 +752,7 @@ function normalizePartReview(raw: Record<string, unknown>, partNum: 1 | 2 | 3) {
   const sentenceReviews = Array.isArray(raw?.sentence_reviews)
     ? raw.sentence_reviews
         .map((sr: Record<string, unknown>) => ({
+          section_label: stripNumericScores(String(sr?.section_label || "").trim()),
           original_sentence: String(sr?.original_sentence || "").trim(),
           pronunciation_note_vi: stripNumericScores(String(sr?.pronunciation_note_vi || "").trim()),
           grammar_vocab_note_vi: stripNumericScores(String(sr?.grammar_vocab_note_vi || "").trim()),
@@ -756,7 +763,7 @@ function normalizePartReview(raw: Record<string, unknown>, partNum: 1 | 2 | 3) {
           (sr: { original_sentence: string; improved_sentence: string }) =>
             sr.original_sentence || sr.improved_sentence
         )
-        .slice(0, 12)
+        .slice(0, 18)
     : [];
 
   const promptChecklist = Array.isArray(raw?.prompt_checklist)

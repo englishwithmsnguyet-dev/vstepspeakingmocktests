@@ -86,12 +86,16 @@ const VstepDB = {
             const now = new Date();
             const dateStr = `${now.getHours().toString().padStart(2, '0')}:${now.getMinutes().toString().padStart(2, '0')} ${now.getDate().toString().padStart(2, '0')}/${(now.getMonth() + 1).toString().padStart(2, '0')}/${now.getFullYear()}`;
             const parsedTestId = parseInt(testId, 10);
+            const proctor = (typeof VstepAuth !== 'undefined' && typeof VstepAuth.getProctorSummary === 'function')
+                ? VstepAuth.getProctorSummary(parsedTestId)
+                : { testId: parsedTestId, tabSwitches: 0, copyPaste: 0, total: 0, events: [], summaryText: 'Không vi phạm (0 lần chuyển tab)' };
 
             const data = {
                 id: Date.now(),
                 testId: parsedTestId,
                 studentName: studentName || "Học viên",
                 dateStr: dateStr,
+                proctor: proctor,
                 recordings: {
                     1: recordings[1] || null,
                     2: recordings[2] || null,
@@ -104,13 +108,21 @@ const VstepDB = {
                 // Record sequential test completion & sync to Google Sheet / Firebase
                 try {
                     const partsRecorded = [1, 2, 3].filter(p => recordings && recordings[p]).length;
+                    const proctorNote = proctor.total > 0
+                        ? `⚠️ ${proctor.summaryText}`
+                        : `Giám sát: 0 lần chuyển tab`;
                     if (typeof VstepExamRoom !== 'undefined' && typeof VstepExamRoom.recordTestCompletion === 'function') {
                         VstepExamRoom.recordTestCompletion('speaking', parsedTestId, {
-                            details: `Hoàn thành Speaking (ghi âm ${partsRecorded}/3 phần)`
+                            details: `Hoàn thành Speaking (ghi âm ${partsRecorded}/3 phần) | ${proctorNote}`,
+                            tabSwitches: proctor.tabSwitches,
+                            copyPaste: proctor.copyPaste,
+                            violations: proctor.total,
+                            proctorSummary: proctor.summaryText,
+                            proctorEvents: proctor.events
                         });
                     }
-                    // Show unlock banner on Review screen
-                    const reviewScreen = document.getElementById('screen-review');
+                    // Show unlock banner & proctoring report on Review screen
+                    const reviewScreen = document.getElementById('view-review') || document.getElementById('screen-review');
                     if (reviewScreen) {
                         const container = reviewScreen.querySelector('.review-card, .glass-card, .review-container') || reviewScreen;
                         let banner = document.getElementById('unlock-progress-banner');
@@ -130,6 +142,30 @@ const VstepDB = {
                             <div><strong><i class="fa-solid fa-circle-check" style="color:#16a34a;"></i> HOÀN THÀNH SPEAKING TEST ${curPad}!</strong>${nextId <= 20 ? ` Bạn đã mở khóa <strong>SPEAKING TEST ${nextPad}</strong>.` : ' Chúc mừng bạn đã hoàn thành trọn bộ đề thi!'}</div>
                             ${nextBtn}
                         `;
+
+                        // Proctoring summary report banner on Review screen
+                        let proctorBanner = document.getElementById('proctor-report-banner');
+                        if (!proctorBanner) {
+                            proctorBanner = document.createElement('div');
+                            proctorBanner.id = 'proctor-report-banner';
+                            const successBanner = container.querySelector('.success-banner');
+                            if (successBanner && successBanner.parentNode === container) {
+                                successBanner.insertAdjacentElement('afterend', proctorBanner);
+                            } else {
+                                banner.insertAdjacentElement('afterend', proctorBanner);
+                            }
+                        }
+                        if (proctor.total > 0) {
+                            const timesStr = (proctor.events || []).map(ev => `${ev.type === 'tab_switch' ? 'Chuyển tab' : 'Copy/Paste'} lúc ${ev.time}`).join(' · ');
+                            proctorBanner.style.cssText = 'display:flex;flex-direction:column;gap:4px;background:#fef2f2;border:1.5px solid #fca5a5;border-left:5px solid #dc2626;border-radius:12px;padding:12px 16px;margin:0 0 18px 0;color:#991b1b;font-size:13.5px;text-align:left;';
+                            proctorBanner.innerHTML = `
+                                <div><strong><i class="fa-solid fa-triangle-exclamation" style="color:#dc2626;"></i> BÁO CÁO GIÁM SÁT PHÒNG THI:</strong> ${proctor.summaryText}</div>
+                                ${timesStr ? `<div style="font-size:12px;color:#7f1d1d;">Chi tiết thời điểm: ${timesStr}</div>` : ''}
+                            `;
+                        } else {
+                            proctorBanner.style.cssText = 'display:flex;align-items:center;gap:8px;background:#f0fdf4;border:1px solid #bbf7d0;border-left:5px solid #16a34a;border-radius:12px;padding:10px 16px;margin:0 0 18px 0;color:#166534;font-size:13.5px;text-align:left;';
+                            proctorBanner.innerHTML = `<i class="fa-solid fa-shield-halved" style="color:#16a34a;"></i> <span><strong>BÁO CÁO GIÁM SÁT PHÒNG THI:</strong> Nghiêm túc (0 lần chuyển tab, 0 lần sao chép/dán).</span>`;
+                        }
                     }
                 } catch (e) {}
                 resolve(true);
@@ -1120,21 +1156,81 @@ const VstepAuth = {
         }
     },
 
+    getCurrentTestIdFromPath() {
+        const m = (window.location.pathname || '').match(/test(?:\s|%20)*(\d+)/i);
+        return m ? parseInt(m[1], 10) : 0;
+    },
+
+    getProctorStorageKey(testId) {
+        const tid = parseInt(testId || this.getCurrentTestIdFromPath(), 10) || 0;
+        return `vstep_proctor_log_test_${tid}`;
+    },
+
+    getProctorSummary(testId) {
+        const tid = parseInt(testId || this.getCurrentTestIdFromPath(), 10) || 0;
+        let data = { testId: tid, tabSwitches: 0, copyPaste: 0, total: 0, events: [] };
+        try {
+            const raw = sessionStorage.getItem(this.getProctorStorageKey(tid));
+            if (raw) {
+                const parsed = JSON.parse(raw);
+                if (parsed && typeof parsed === 'object') {
+                    data.tabSwitches = Number(parsed.tabSwitches) || 0;
+                    data.copyPaste = Number(parsed.copyPaste) || 0;
+                    data.events = Array.isArray(parsed.events) ? parsed.events : [];
+                    data.total = data.tabSwitches + data.copyPaste;
+                }
+            }
+        } catch (e) {}
+        if (data.total === 0) {
+            data.summaryText = 'Không vi phạm (0 lần chuyển tab)';
+        } else {
+            const parts = [];
+            if (data.tabSwitches > 0) parts.push(`Chuyển tab: ${data.tabSwitches} lần`);
+            if (data.copyPaste > 0) parts.push(`Copy/Paste: ${data.copyPaste} lần`);
+            const times = data.events.map(ev => ev.time).filter(Boolean);
+            data.summaryText = `${parts.join(', ')}${times.length ? ` (${times.join(', ')})` : ''}`;
+        }
+        return data;
+    },
+
+    recordProctorEvent(type, reason, testId) {
+        const tid = parseInt(testId || this.getCurrentTestIdFromPath(), 10) || 0;
+        const key = this.getProctorStorageKey(tid);
+        const cur = this.getProctorSummary(tid);
+        const now = new Date();
+        const timeStr = `${String(now.getHours()).padStart(2, '0')}:${String(now.getMinutes()).padStart(2, '0')}:${String(now.getSeconds()).padStart(2, '0')}`;
+        if (type === 'tab_switch') cur.tabSwitches += 1;
+        else cur.copyPaste += 1;
+        cur.total = cur.tabSwitches + cur.copyPaste;
+        cur.events.push({ type, reason: String(reason || ''), time: timeStr });
+        try {
+            sessionStorage.setItem(key, JSON.stringify({
+                testId: tid,
+                tabSwitches: cur.tabSwitches,
+                copyPaste: cur.copyPaste,
+                events: cur.events
+            }));
+        } catch (e) {}
+        return this.getProctorSummary(tid);
+    },
+
     setupAntiCheat() {
-        const isTestPage = window.location.pathname.includes('/test ') || 
-                           window.location.pathname.includes('/test%20') || 
-                           window.location.pathname.includes('test0') || 
-                           window.location.pathname.includes('test1');
+        const isTestPage = /\/test(?:\s|%20)?\d+/i.test(window.location.pathname) ||
+                           window.location.pathname.includes('/test ') ||
+                           window.location.pathname.includes('/test%20') ||
+                           /test\d+-index\.html/i.test(window.location.pathname);
         if (!isTestPage) return;
 
         let lastCheatWarningTime = 0;
-        const triggerCheat = (reason) => {
+        const triggerCheat = (reason, eventType = 'copy_paste') => {
             const info = this.getStudentInfo();
             if (this.isTeacher(info.name, info.classCode)) return; // Giáo viên không bị hạn chế
 
             const now = Date.now();
             if (now - lastCheatWarningTime < 2000) return;
             lastCheatWarningTime = now;
+
+            this.recordProctorEvent(eventType, reason);
 
             let count = parseInt(sessionStorage.getItem('vstep_cheat_violations') || '0', 10) + 1;
             sessionStorage.setItem('vstep_cheat_violations', count.toString());
@@ -1155,7 +1251,7 @@ const VstepAuth = {
                 if (this.isTeacher(info.name, info.classCode)) return;
                 e.preventDefault();
                 const act = evt === 'paste' ? 'Dán (Paste)' : (evt === 'copy' ? 'Sao chép (Copy)' : 'Cắt (Cut)');
-                triggerCheat(`Hành vi ${act} nội dung bị cấm trong bài thi!`);
+                triggerCheat(`Hành vi ${act} nội dung bị cấm trong bài thi!`, 'copy_paste');
             }, true);
         });
 
@@ -1167,7 +1263,7 @@ const VstepAuth = {
             const k = (e.key || '').toLowerCase();
             if (isCtrlOrCmd && (k === 'c' || k === 'v' || k === 'x')) {
                 e.preventDefault();
-                triggerCheat('Phím tắt sao chép/dán bị cấm trong bài thi!');
+                triggerCheat('Phím tắt sao chép/dán bị cấm trong bài thi!', 'copy_paste');
             }
         }, true);
 
@@ -1195,7 +1291,7 @@ const VstepAuth = {
             } else {
                 if (tabHiddenTime > 0) {
                     tabHiddenTime = 0;
-                    triggerCheat('Hành vi rời khỏi bài thi hoặc chuyển tab trình duyệt bị cấm!');
+                    triggerCheat('Hành vi rời khỏi bài thi hoặc chuyển tab trình duyệt bị cấm!', 'tab_switch');
                 }
             }
         });

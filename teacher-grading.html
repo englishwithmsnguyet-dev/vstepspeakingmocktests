@@ -310,15 +310,69 @@
         state.dbError = "";
         render();
 
-        const [subsRes, revsRes] = await Promise.all([
+        const [subsRes, revsRes, progressMap] = await Promise.all([
           client
             .from("mock_speaking_submissions")
             .select("*")
             .neq("status", "uploading")
             .order("submitted_at", { ascending: false })
             .limit(300),
-          client.from("mock_speaking_ai_reviews").select("*")
+          client.from("mock_speaking_ai_reviews").select("*"),
+          fetch("https://vstep6868-default-rtdb.firebaseio.com/student_progress.json", { cache: "no-store" })
+            .then(r => (r.ok ? r.json() : null))
+            .catch(() => null)
         ]);
+
+        const normalizeProctorPart = str =>
+          String(str || "")
+            .trim()
+            .toLowerCase()
+            .normalize("NFD")
+            .replace(/[\u0300-\u036f]/g, "")
+            .replace(/đ/g, "d")
+            .replace(/[^a-z0-9]+/g, "_")
+            .replace(/^_+|_+$/g, "");
+
+        const lookupProctorRecord = (name, classCode, testId) => {
+          if (!progressMap || typeof progressMap !== "object") return null;
+          const n = normalizeProctorPart(name);
+          const c = normalizeProctorPart(classCode);
+          const candidates = [c ? `${c}__${n}` : n, n].filter(Boolean);
+          const tid = Number(testId);
+          const skillKeys = tid >= 101 ? ["vstep", "speaking"] : ["speaking", "vstep"];
+          const testKeys = tid >= 101 ? [String(tid - 100), String(tid)] : [String(tid)];
+          for (const key of candidates) {
+            const stuObj = progressMap[key];
+            if (!stuObj || typeof stuObj !== "object") continue;
+            for (const sk of skillKeys) {
+              const skObj = stuObj[sk];
+              if (!skObj || typeof skObj !== "object") continue;
+              for (const tk of testKeys) {
+                if (skObj[tk] && typeof skObj[tk] === "object") {
+                  const rec = skObj[tk];
+                  const hasProctorField =
+                    rec.tabSwitches !== undefined ||
+                    rec.violations !== undefined ||
+                    Boolean(rec.proctorSummary) ||
+                    (typeof rec.details === "string" && /chuyển tab|giám sát/i.test(rec.details));
+                  if (hasProctorField) {
+                    const tabSwitches = Number(rec.tabSwitches) || 0;
+                    const copyPaste = Number(rec.copyPaste) || 0;
+                    const violations = Number(rec.violations) || (tabSwitches + copyPaste);
+                    return {
+                      tabSwitches,
+                      copyPaste,
+                      violations,
+                      proctorSummary: rec.proctorSummary || (violations > 0 ? `Chuyển tab: ${tabSwitches} lần` : "Không vi phạm (0 lần chuyển tab)"),
+                      proctorEvents: Array.isArray(rec.proctorEvents) ? rec.proctorEvents : []
+                    };
+                  }
+                }
+              }
+            }
+          }
+          return null;
+        };
 
         if (subsRes.error || revsRes.error) {
           const err = subsRes.error || revsRes.error;
@@ -388,6 +442,7 @@
             hasAiParts,
             hasReady,
             isRejectedBlocked,
+            proctor: lookupProctorRecord(s.student_name, s.class_code, s.test_id),
             isReleased,
             isWaitingRelease,
             isSeen
@@ -1207,7 +1262,7 @@
         const cell = v => `"${String(v ?? "").replace(/"/g, '""')}"`;
         const header = [
           "Học viên", "Lớp", "Đề thi", "Mục tiêu", "Quyết định GV", "Đánh giá tổng (AI)", "Điểm tổng AI (GV)",
-          "Part 1", "Part 2", "Part 3", "Trạng thái đọc", "Thời gian nộp",
+          "Part 1", "Part 2", "Part 3", "Chuyển tab", "Báo cáo giám sát", "Trạng thái đọc", "Thời gian nộp",
           "Mức đạt (GV tự chấm)", "Điểm (GV tự chấm)", "Nhận xét GV"
         ];
         const lines = [header.map(cell).join(",")];
@@ -1245,6 +1300,8 @@
             parts.part1 && !parts.part1.skipped ? parts.part1.estimated_band : "Trống",
             parts.part2 && !parts.part2.skipped ? parts.part2.estimated_band : "Trống",
             parts.part3 && !parts.part3.skipped ? parts.part3.estimated_band : "Trống",
+            s.proctor ? s.proctor.tabSwitches : "—",
+            s.proctor ? s.proctor.proctorSummary : "Chưa có dữ liệu",
             readStatus,
             formatDateTime(s.submittedAt),
             tOv.overall_band || s.teacherScore || "",
@@ -1303,6 +1360,7 @@
         const waitingReleaseCount = state.submissions.filter(s => s.isWaitingRelease).length;
         const releasedCount = state.submissions.filter(s => s.isReleased).length;
         const seenCount = state.submissions.filter(s => s.isSeen).length;
+        const proctorWarnCount = state.submissions.filter(s => s.proctor && s.proctor.violations > 0).length;
 
         const allClasses = Array.from(new Set(state.submissions.map(s => s.classCode).filter(Boolean))).sort();
         const allTests = Array.from(new Set(state.submissions.map(s => s.testId))).sort((a, b) => a - b);
@@ -1351,6 +1409,10 @@
               <div class="tg-stat-card">
                 <div class="tg-stat-label">Học viên đã đọc bài sửa</div>
                 <div class="tg-stat-val" style="color:#1d4ed8;">${seenCount}/${releasedCount}</div>
+              </div>
+              <div class="tg-stat-card">
+                <div class="tg-stat-label">Cảnh báo chuyển tab / quy chế</div>
+                <div class="tg-stat-val" style="color:${proctorWarnCount > 0 ? "#dc2626" : "#15803d"};">${proctorWarnCount}</div>
               </div>
             </div>
 
@@ -1683,6 +1745,18 @@
           })
           .join("");
 
+        let proctorBadge = "";
+        let proctorAlertBar = "";
+        if (s.proctor) {
+          if (s.proctor.violations > 0) {
+            const evTimes = (s.proctor.proctorEvents || []).map(ev => `${ev.type === "tab_switch" ? "Chuyển tab" : "Copy/Paste"} ${ev.time}`).join(" · ");
+            proctorBadge = `<span class="sg-badge band-below" title="${escapeHtml(s.proctor.proctorSummary)}">⚠️ Chuyển tab: ${s.proctor.tabSwitches} lần${s.proctor.copyPaste > 0 ? ` · Copy/Paste: ${s.proctor.copyPaste}` : ""}</span>`;
+            proctorAlertBar = `<div style="margin:8px 0 4px;padding:8px 12px;border-radius:8px;background:#fef2f2;border:1px solid #fecaca;color:#991b1b;font-size:12.5px;font-weight:700;">⚠️ Báo cáo giám sát thi: ${escapeHtml(s.proctor.proctorSummary)}${evTimes ? ` <span style="font-weight:500;color:#7f1d1d;">(${escapeHtml(evTimes)})</span>` : ""}</div>`;
+          } else {
+            proctorBadge = `<span class="sg-badge band-achieved" title="Học viên không chuyển tab trong lúc làm bài">🛡️ 0 chuyển tab</span>`;
+          }
+        }
+
         return `
           <div class="tg-sub-card">
             <div class="tg-sub-top">
@@ -1694,11 +1768,13 @@
                 ${band ? `<span class="sg-badge ${band.includes("Chưa đạt") ? "band-below" : band.includes("Xấp xỉ") ? "band-approx" : "band-achieved"}">${escapeHtml(band)}</span>` : ""}
                 ${overallScore !== null && Number.isFinite(overallScore) ? `<span class="sg-badge teacher-score">Điểm AI (GV): ${overallScore.toFixed(2)}/10</span>` : ""}
                 ${verdictBadge}
+                ${proctorBadge}
               </div>
               <div style="font-size:12px;color:#52525b;font-weight:600;">
                 Nộp lúc ${escapeHtml(formatDateTime(s.submittedAt))}
               </div>
             </div>
+            ${proctorAlertBar}
 
             <div class="tg-audio-grid">${audioBoxes}</div>
 

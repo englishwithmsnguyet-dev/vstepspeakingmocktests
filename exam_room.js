@@ -292,6 +292,11 @@
         const info = getCurrentUserInfo();
         const studentKey = getStudentProgressKey();
         const details = meta.details || "";
+        const tabSwitches = Number(meta.tabSwitches) || 0;
+        const copyPaste = Number(meta.copyPaste) || 0;
+        const violations = Number(meta.violations) || (tabSwitches + copyPaste);
+        const proctorSummary = meta.proctorSummary || (violations > 0 ? `Chuyển tab: ${tabSwitches} lần` : "Không vi phạm (0 lần chuyển tab)");
+        const proctorEvents = Array.isArray(meta.proctorEvents) ? meta.proctorEvents : [];
 
         // 1. Instant local update
         mergeCompletedTests(sk, [tNum], true);
@@ -303,6 +308,11 @@
                 name: info.name || "Học viên",
                 className: info.className || "",
                 details: details,
+                tabSwitches: tabSwitches,
+                copyPaste: copyPaste,
+                violations: violations,
+                proctorSummary: proctorSummary,
+                proctorEvents: proctorEvents,
                 updatedAt: Date.now()
             };
             if (rtdb) {
@@ -331,6 +341,10 @@
                     skill: sk,
                     testId: tNum,
                     details: details,
+                    tabSwitches: tabSwitches,
+                    copyPaste: copyPaste,
+                    violations: violations,
+                    proctorSummary: proctorSummary,
                     timestamp: nowStr
                 })
             }).catch(() => {});

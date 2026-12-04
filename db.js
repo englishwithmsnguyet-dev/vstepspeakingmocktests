@@ -122,12 +122,12 @@ const VstepDB = {
                         const curPad = parsedTestId < 10 ? '0' + parsedTestId : String(parsedTestId);
                         const nextId = parsedTestId + 1;
                         const nextPad = nextId < 10 ? '0' + nextId : String(nextId);
-                        const nextBtn = nextId <= 17
+                        const nextBtn = nextId <= 18
                             ? `<a href="../test ${nextId}/test${nextPad}-index.html" style="display:inline-flex;align-items:center;gap:6px;padding:8px 16px;border-radius:8px;background:#16a34a;color:#fff;font-weight:700;font-size:13px;text-decoration:none;white-space:nowrap;">Làm Đề ${nextPad} ngay <i class="fa-solid fa-arrow-right"></i></a>`
                             : '';
                         banner.style.cssText = 'display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:12px;background:#f0fdf4;border:1.5px solid #86efac;border-left:5px solid #16a34a;border-radius:12px;padding:14px 18px;margin-bottom:16px;color:#14532d;font-size:14px;text-align:left;';
                         banner.innerHTML = `
-                            <div><strong><i class="fa-solid fa-circle-check" style="color:#16a34a;"></i> HOÀN THÀNH SPEAKING TEST ${curPad}!</strong>${nextId <= 17 ? ` Bạn đã mở khóa <strong>SPEAKING TEST ${nextPad}</strong>.` : ' Chúc mừng bạn đã hoàn thành trọn bộ đề thi!'}</div>
+                            <div><strong><i class="fa-solid fa-circle-check" style="color:#16a34a;"></i> HOÀN THÀNH SPEAKING TEST ${curPad}!</strong>${nextId <= 18 ? ` Bạn đã mở khóa <strong>SPEAKING TEST ${nextPad}</strong>.` : ' Chúc mừng bạn đã hoàn thành trọn bộ đề thi!'}</div>
                             ${nextBtn}
                         `;
                     }

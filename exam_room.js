@@ -967,7 +967,7 @@
         if (parsed === "all") return "Mở tất cả đề thi";
         if (Array.isArray(parsed)) {
             if (parsed.length === 0) return "Khóa tất cả đề";
-            if (parsed.length === 19) return "Mở tất cả đề thi";
+            if (parsed.length === 20) return "Mở tất cả đề thi";
             if (parsed.length === 1) {
                 const p = parsed[0] < 10 ? '0' + parsed[0] : parsed[0];
                 return `Chỉ mở Đề ${p}`;
@@ -983,9 +983,9 @@
 
     function getSelectedSummaryText(allowedVal) {
         const parsed = parseAllowedTests(allowedVal);
-        if (parsed === "all") return "Đang chọn: 19/19 đề (Tất cả)";
+        if (parsed === "all") return "Đang chọn: 20/20 đề (Tất cả)";
         if (Array.isArray(parsed)) {
-            return `Đang chọn: ${parsed.length}/19 đề`;
+            return `Đang chọn: ${parsed.length}/20 đề`;
         }
         return "Đang chọn: Tất cả";
     }
@@ -1054,7 +1054,7 @@
                             </div>
 
                             <div class="teacher-checkbox-grid">
-                                ${[1,2,3,4,5,6,7,8,9,10,11,12,13,14,15,16,17,18,19].map(n => {
+                                ${[1,2,3,4,5,6,7,8,9,10,11,12,13,14,15,16,17,18,19,20].map(n => {
                                     const isChk = isTestChecked(n, allowed);
                                     const padNum = n < 10 ? '0' + n : n;
                                     return `

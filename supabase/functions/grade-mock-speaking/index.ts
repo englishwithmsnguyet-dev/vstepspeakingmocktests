@@ -1885,7 +1885,7 @@ async function discoverGroqChatModels(apiKey: string): Promise<string[]> {
     };
 
     const sorted = Array.from(new Set<string>(activeIds)).sort((a, b) => scoreModel(b) - scoreModel(a));
-    return sorted.slice(0, 6);
+    return sorted.slice(0, 3);
   } catch (_err) {
     return defaultModels;
   }
@@ -2047,15 +2047,12 @@ async function callGeminiAudioGradeWithSingleKey(params: {
     "gemini-1.5-pro",
     "gemini-2.5-pro"
   ]);
-  // Ưu tiên gemini-2.5-flash & gemini-3-flash-preview (nghe giọng Việt & soi lỗi IPA chuẩn nhất),
-  // dự phòng tự động bằng flash-lite thế hệ 2.5 & 3.1 (mỗi model có hạn mức miễn phí riêng!)
+  // Chỉ giữ các model có bể hạn mức miễn phí RIÊNG (bỏ alias trùng quota như gemini-flash-latest để tiết kiệm CPU Edge Function)
   const proAudioModels = Array.from(
     new Set([
       "gemini-2.5-flash",
       "gemini-3-flash-preview",
-      "gemini-2.5-flash-lite",
-      "gemini-3.1-flash-lite-preview",
-      "gemini-flash-latest"
+      "gemini-2.5-flash-lite"
     ])
   ).filter(m => Boolean(m) && !RETIRED_MODELS.has(m));
 
@@ -2064,14 +2061,9 @@ async function callGeminiAudioGradeWithSingleKey(params: {
       "gemini-2.5-flash",
       "gemini-3-flash-preview",
       "gemini-2.5-flash-lite",
-      "gemini-3.1-flash-lite-preview",
-      params.geminiModel,
-      "gemini-flash-latest",
-      "gemini-flash-lite-latest"
+      "gemini-3.1-flash-lite-preview"
     ])
-  )
-    .filter(m => Boolean(m) && !RETIRED_MODELS.has(m))
-    .slice(0, 7);
+  ).filter(m => Boolean(m) && !RETIRED_MODELS.has(m));
 
   let keyQuotaDead = false;
   let lastQuotaError = "";
@@ -2282,13 +2274,11 @@ async function callGeminiAudioGradeWithSingleKey(params: {
       }
     }
 
-    // ƯU TIÊN 4: GEMINI AUDIO VERIFICATION (LUÔN NGHE TRỰC TIẾP AUDIO ĐỂ RÀ SẠCH LỖI NGHE NHẦM PHONETIC CỦA WHISPER)
-    // Whisper nghe được khung cả bài nhưng rất dễ nghe nhầm âm giọng Việt ("crowded place" -> "how to play",
-    // "same hobby" -> "same upgrade", "relax" -> "read the class", "clear my mind" -> "click my mind") hoặc bịa câu ở khoảng lặng.
-    // Gemini nghe độc lập file audio + đối chiếu bản nháp Whisper rồi KHOÁ BẢN CHÉP SẠCH để Bước 2 chấm chính xác!
+    // ƯU TIÊN 4: CHỈ GỌI BƯỚC 1 GEMINI AUDIO TRANSCRIBE KHI WHISPER & DEEPGRAM KHÔNG NGHE ĐƯỢC HOẶC QUÁ THƯA CHỮ
+    // Khi Whisper đã nghe đủ lời -> chuyển thẳng sang Bước 2 (Gemini vừa nghe audio đính kèm vừa rà lại bản chép & chấm trong 1 lượt duy nhất, tiết kiệm 50% quota + 50% CPU Supabase!)
     if (
       !isTranscriptLocked &&
-      (whisperTimedDraft || transcriptCheck.unintelligible || isSuspiciouslySparse(transcriptCheck.wordCount)) &&
+      (transcriptCheck.unintelligible || isSuspiciouslySparse(transcriptCheck.wordCount)) &&
       uploaded &&
       !keyQuotaDead
     ) {
@@ -2545,9 +2535,16 @@ async function callGeminiAudioGradeStreaming(params: {
     lastErr = { ok: false, status: orFirst.status, error: orFirst.error };
   }
 
-  // Cho phép xoay vòng tối đa 5 Gemini API key nếu giáo viên cấu hình nhiều project khác nhau
-  const keysToTry = params.geminiApiKeys.slice(0, 5);
+  // Xoay vòng tối đa 3 Gemini API key (đã đảo thứ tự ngẫu nhiên mỗi lượt ở parseGeminiApiKeys).
+  // Giới hạn tối đa 2 lần stream upload file ghi âm qua TLS để KHÔNG BAO GIỜ chạm trần 2s CPU (WORKER_LIMIT) của Supabase Free Tier;
+  // nếu sang key thứ 3 và đã có sẵn bản chép Whisper/Deepgram -> chấm text-only siêu nhẹ (0 MB upload)!
+  const startedAt = Date.now();
+  const keysToTry = params.geminiApiKeys.slice(0, 3);
   for (let idx = 0; idx < keysToTry.length; idx++) {
+    if (idx > 0 && Date.now() - startedAt > 75000) break;
+    const useLightTextOnlyOnThirdKey = idx >= 2 && !hasOverride && countRealWords(savedTranscript) >= 2;
+    if (idx >= 2 && !hasOverride && !useLightTextOnlyOnThirdKey) break;
+
     const key = keysToTry[idx];
     const res = await callGeminiAudioGradeWithSingleKey({
       geminiApiKey: key,
@@ -2558,7 +2555,7 @@ async function callGeminiAudioGradeStreaming(params: {
       audioPath: params.audioPath,
       promptText: params.promptText,
       durationSec: params.durationSec,
-      overrideTranscript: params.overrideTranscript,
+      overrideTranscript: useLightTextOnlyOnThirdKey ? savedTranscript : params.overrideTranscript,
       precomputedWhisper,
       buildGradingPrompt: params.buildGradingPrompt
     });

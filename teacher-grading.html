@@ -427,7 +427,8 @@
           );
           const isReleased = hasReady && !isRejectedBlocked && relMs > 0 && relMs <= nowMs;
           const isWaitingRelease = hasReady && !isRejectedBlocked && relMs > nowMs;
-          const isSeen = isReleased && Boolean(rev && rev.student_seen_at);
+          const seenAt = rev && rev.student_seen_at ? String(rev.student_seen_at) : "";
+          const isSeen = isReleased && Boolean(seenAt);
 
           return {
             id: s.id,
@@ -462,7 +463,8 @@
             proctor: lookupProctorRecord(s.student_name, s.class_code, s.test_id),
             isReleased,
             isWaitingRelease,
-            isSeen
+            isSeen,
+            seenAt
           };
         });
 
@@ -502,6 +504,7 @@
           if (state.filterTest !== "all" && String(s.testId) !== state.filterTest) return false;
           if (state.filterLevel !== "all" && s.targetLevel !== state.filterLevel) return false;
           if (state.filterStatus === "waiting_release" && !s.isWaitingRelease) return false;
+          if (state.filterStatus === "seen" && !s.isSeen) return false;
           if (state.filterStatus === "unread" && (!s.isReleased || s.isSeen)) return false;
           if (state.filterStatus === "ungraded" && s.hasReady) return false;
           if (state.filterStatus === "ready" && !s.hasReady) return false;
@@ -1532,9 +1535,10 @@
                 <div class="tg-stat-label">Đã trả bài cho học viên</div>
                 <div class="tg-stat-val" style="color:#15803d;">${releasedCount}</div>
               </div>
-              <div class="tg-stat-card">
+              <div class="tg-stat-card" id="tg-stat-seen" role="button" tabindex="0" title="Bấm để lọc danh sách học viên đã đọc bài sửa" style="cursor:pointer;${state.filterStatus === "seen" ? "border-color:#1d4ed8;background:#eff6ff;" : ""}">
                 <div class="tg-stat-label">Học viên đã đọc bài sửa</div>
                 <div class="tg-stat-val" style="color:#1d4ed8;">${seenCount}/${releasedCount}</div>
+                <div style="font-size:11px;font-weight:700;color:#2563eb;margin-top:3px;">${state.filterStatus === "seen" ? "✓ Đang lọc · Bấm để xem lại tất cả" : "👁️ Bấm để xem danh sách"}</div>
               </div>
               <div class="tg-stat-card">
                 <div class="tg-stat-label">Cảnh báo chuyển tab / quy chế</div>
@@ -1565,6 +1569,7 @@
                   <option value="rejected" ${state.filterStatus === "rejected" ? "selected" : ""}>GV không đồng ý bài AI</option>
                   <option value="manual" ${state.filterStatus === "manual" ? "selected" : ""}>GV đã tự chấm</option>
                   <option value="waiting_release" ${state.filterStatus === "waiting_release" ? "selected" : ""}>Đã chấm · Chờ hẹn trả</option>
+                  <option value="seen" ${state.filterStatus === "seen" ? "selected" : ""}>Đã trả · HV đã đọc (${seenCount})</option>
                   <option value="unread" ${state.filterStatus === "unread" ? "selected" : ""}>Đã trả · HV chưa đọc</option>
                   <option value="ungraded" ${state.filterStatus === "ungraded" ? "selected" : ""}>Chưa có bài sửa</option>
                   <option value="ready" ${state.filterStatus === "ready" ? "selected" : ""}>Đã có bài sửa</option>
@@ -1816,7 +1821,10 @@
         } else if (s.isWaitingRelease) {
           statusText = `<span style="font-size:12.5px;color:#92400e;font-weight:800;">⏳ Đã chấm xong · Hẹn trả lúc ${escapeHtml(formatDateTime(s.releaseAt))} (còn ${escapeHtml(remain)})</span>`;
         } else if (s.isReleased) {
-          statusText = `<span style="font-size:12.5px;color:#166534;font-weight:800;">✅ Đã trả bài sửa (${escapeHtml(formatDateTime(s.releaseAt))}) · ${s.isSeen ? "✓ Học viên đã đọc" : "● Học viên chưa đọc"}</span>`;
+          const seenBadge = s.isSeen
+            ? `<span style="display:inline-block;padding:2px 8px;border-radius:999px;background:#dbeafe;color:#1d4ed8;border:1px solid #93c5fd;margin-left:4px;">👁️ HV đã đọc${s.seenAt ? ` (${escapeHtml(formatDateTime(s.seenAt))})` : ""}</span>`
+            : `<span style="display:inline-block;padding:2px 8px;border-radius:999px;background:#f4f4f5;color:#52525b;border:1px solid #d4d4d8;margin-left:4px;">● HV chưa đọc</span>`;
+          statusText = `<span style="font-size:12.5px;color:#166534;font-weight:800;">✅ Đã trả bài sửa (${escapeHtml(formatDateTime(s.releaseAt))}) ${seenBadge}</span>`;
         } else if (s.status === "no_audio" || (s.review && s.review.status === "no_audio")) {
           statusText = `<span style="font-size:12.5px;color:#b91c1c;font-weight:800;">⚠️ Bài nộp thiếu tệp âm thanh hợp lệ.</span>`;
         } else if (s.review && s.review.status === "error") {
@@ -2202,6 +2210,19 @@
         bindSel("tg-sel-test", "filterTest");
         bindSel("tg-sel-level", "filterLevel");
         bindSel("tg-sel-status", "filterStatus");
+
+        const statSeenCard = document.getElementById("tg-stat-seen");
+        if (statSeenCard) {
+          statSeenCard.onclick = () => {
+            if (state.filterStatus === "seen") {
+              state.filterStatus = "all";
+            } else {
+              state.filterStatus = "seen";
+              state.activeListTab = "completed";
+            }
+            render();
+          };
+        }
 
         const delayAllBtn = document.getElementById("tg-btn-delay-all");
         if (delayAllBtn) delayAllBtn.onclick = () => delayFilteredByHours(2);

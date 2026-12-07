@@ -1842,6 +1842,55 @@ async function transcribeWithGroqWhisper(params: {
   return { ok: false, error: lastErr };
 }
 
+async function discoverGroqChatModels(apiKey: string): Promise<string[]> {
+  const defaultModels = [
+    "openai/gpt-oss-120b",
+    "openai/gpt-oss-20b",
+    "qwen/qwen3-32b",
+    "llama-3.3-70b-versatile",
+    "llama-3.1-8b-instant"
+  ];
+  try {
+    const res = await fetch("https://api.groq.com/openai/v1/models", {
+      method: "GET",
+      headers: { Authorization: `Bearer ${apiKey}` },
+      signal: AbortSignal.timeout(8000)
+    });
+    if (!res.ok) return defaultModels;
+    const data = await res.json().catch(() => ({}));
+    const rawList = Array.isArray(data?.data) ? data.data : [];
+    const activeIds = rawList
+      .filter((m: Record<string, unknown>) => m && m.active !== false && typeof m.id === "string")
+      .map((m: Record<string, unknown>) => String(m.id).trim())
+      .filter(
+        (id: string) =>
+          Boolean(id) &&
+          !/(?:whisper|tts|orpheus|guard|safeguard|playai|allam|compound|speech|audio|embed)/i.test(id)
+      );
+    if (activeIds.length === 0) return defaultModels;
+
+    const scoreModel = (id: string): number => {
+      const low = id.toLowerCase();
+      if (low === "openai/gpt-oss-120b") return 100;
+      if (low === "llama-3.3-70b-versatile") return 95;
+      if (low.includes("llama-4-maverick")) return 92;
+      if (low.includes("llama-4-scout")) return 90;
+      if (low === "openai/gpt-oss-20b") return 88;
+      if (low === "qwen/qwen3-32b") return 85;
+      if (low.includes("kimi")) return 82;
+      if (low.includes("70b") || low.includes("120b")) return 80;
+      if (low === "llama-3.1-8b-instant") return 75;
+      if (low.includes("qwen") || low.includes("llama")) return 70;
+      return 50;
+    };
+
+    const sorted = Array.from(new Set<string>(activeIds)).sort((a, b) => scoreModel(b) - scoreModel(a));
+    return sorted.slice(0, 6);
+  } catch (_err) {
+    return defaultModels;
+  }
+}
+
 async function callGroqChatJsonGrade(params: {
   groqApiKeys: string[];
   promptText: string;
@@ -1853,30 +1902,25 @@ async function callGroqChatJsonGrade(params: {
     return { ok: false, status: 500, error: "Chưa cấu hình GROQ_API_KEY." };
   }
 
-  const groqTextModels = [
-    "llama-3.3-70b-versatile",
-    "openai/gpt-oss-120b",
-    "qwen/qwen3-32b",
-    "llama-3.1-8b-instant"
-  ];
   let lastStatus = 502;
   let lastErr = "Groq LLM không phản hồi.";
+  const modelErrs: string[] = [];
 
   for (const apiKey of params.groqApiKeys.slice(0, 2)) {
+    const groqTextModels = await discoverGroqChatModels(apiKey);
     for (const modelName of groqTextModels) {
+      const isGptOss = /gpt-oss/i.test(modelName);
+      const isQwen3 = /qwen3/i.test(modelName);
+
       for (let attempt = 0; attempt < 2; attempt++) {
         try {
           const promptForAttempt =
             attempt === 0
               ? params.promptText
               : `${params.promptText}\n\nLƯU Ý BẮT BUỘC: Trả về ĐÚNG 1 đối tượng JSON chuẩn RFC 8259, đầy đủ mọi trường theo cấu trúc trên, không bọc markdown.`;
-          const res = await fetch("https://api.groq.com/openai/v1/chat/completions", {
-            method: "POST",
-            headers: {
-              Authorization: `Bearer ${apiKey}`,
-              "Content-Type": "application/json"
-            },
-            body: JSON.stringify({
+
+          const buildPayload = (useJsonFormat: boolean, useReasoningOpt: boolean) => {
+            const bodyObj: Record<string, unknown> = {
               model: modelName,
               messages: [
                 {
@@ -1890,16 +1934,46 @@ async function callGroqChatJsonGrade(params: {
                 }
               ],
               temperature: attempt === 0 ? 0.2 : 0.0,
-              max_tokens: 3400,
-              response_format: { type: "json_object" }
-            }),
+              max_completion_tokens: 4500
+            };
+            if (useJsonFormat) {
+              bodyObj.response_format = { type: "json_object" };
+            }
+            if (useReasoningOpt) {
+              if (isGptOss) bodyObj.reasoning_effort = "low";
+              else if (isQwen3) bodyObj.reasoning_effort = "none";
+            }
+            return bodyObj;
+          };
+
+          let res = await fetch("https://api.groq.com/openai/v1/chat/completions", {
+            method: "POST",
+            headers: {
+              Authorization: `Bearer ${apiKey}`,
+              "Content-Type": "application/json"
+            },
+            body: JSON.stringify(buildPayload(true, true)),
             signal: AbortSignal.timeout(45000)
           });
 
+          // Nếu model từ chối response_format hoặc reasoning_effort (HTTP 400), thử lại payload thuần JSON qua prompt
+          if (!res.ok && res.status === 400) {
+            res = await fetch("https://api.groq.com/openai/v1/chat/completions", {
+              method: "POST",
+              headers: {
+                Authorization: `Bearer ${apiKey}`,
+                "Content-Type": "application/json"
+              },
+              body: JSON.stringify(buildPayload(false, false)),
+              signal: AbortSignal.timeout(45000)
+            });
+          }
+
           if (!res.ok) {
             lastStatus = res.status;
-            const errTxt = (await res.text().catch(() => "")).slice(0, 180);
+            const errTxt = (await res.text().catch(() => "")).slice(0, 140);
             lastErr = `Groq ${modelName} (${res.status}): ${errTxt}`;
+            modelErrs.push(`${modelName}(${res.status})`);
             // 401/403 -> key hỏng, đổi key; 413/429/400/404 -> thử model tiếp theo
             break;
           }
@@ -1915,16 +1989,20 @@ async function callGroqChatJsonGrade(params: {
             };
           }
           lastErr = `Groq ${modelName} trả về JSON không hợp lệ.`;
+          modelErrs.push(`${modelName}(bad_json)`);
         } catch (err) {
           lastStatus = 502;
-          lastErr = err instanceof Error ? err.message : "Lỗi kết nối Groq LLM.";
+          const msg = err instanceof Error ? err.message : "Lỗi kết nối Groq LLM.";
+          lastErr = `Groq ${modelName}: ${msg}`;
+          modelErrs.push(`${modelName}(err)`);
         }
       }
       if (lastStatus === 401 || lastStatus === 403) break;
     }
   }
 
-  return { ok: false, status: lastStatus, error: lastErr };
+  const summary = modelErrs.length > 1 ? ` [đã thử: ${modelErrs.slice(0, 5).join(", ")}]` : "";
+  return { ok: false, status: lastStatus, error: `${lastErr}${summary}` };
 }
 
 async function callGeminiAudioGradeWithSingleKey(params: {
@@ -1969,11 +2047,14 @@ async function callGeminiAudioGradeWithSingleKey(params: {
     "gemini-1.5-pro",
     "gemini-2.5-pro"
   ]);
-  // Ưu tiên gemini-2.5-flash (nghe giọng Việt & soi lỗi IPA chuẩn nhất), dự phòng tự động bằng flash-lite
+  // Ưu tiên gemini-2.5-flash & gemini-3-flash-preview (nghe giọng Việt & soi lỗi IPA chuẩn nhất),
+  // dự phòng tự động bằng flash-lite thế hệ 2.5 & 3.1 (mỗi model có hạn mức miễn phí riêng!)
   const proAudioModels = Array.from(
     new Set([
       "gemini-2.5-flash",
+      "gemini-3-flash-preview",
       "gemini-2.5-flash-lite",
+      "gemini-3.1-flash-lite-preview",
       "gemini-flash-latest"
     ])
   ).filter(m => Boolean(m) && !RETIRED_MODELS.has(m));
@@ -1981,14 +2062,16 @@ async function callGeminiAudioGradeWithSingleKey(params: {
   const fallbackModels = Array.from(
     new Set([
       "gemini-2.5-flash",
+      "gemini-3-flash-preview",
       "gemini-2.5-flash-lite",
+      "gemini-3.1-flash-lite-preview",
       params.geminiModel,
       "gemini-flash-latest",
       "gemini-flash-lite-latest"
     ])
   )
     .filter(m => Boolean(m) && !RETIRED_MODELS.has(m))
-    .slice(0, 5);
+    .slice(0, 7);
 
   let keyQuotaDead = false;
   let lastQuotaError = "";
@@ -2075,7 +2158,8 @@ async function callGeminiAudioGradeWithSingleKey(params: {
       const modelStatus = res.status;
       const modelErrText = await res.text().catch(() => "");
       errors.push({ model: modelName, status: modelStatus, detail: modelErrText.slice(0, 140) });
-      if (modelStatus === 400 || modelStatus === 401 || modelStatus === 403) break;
+      if (modelStatus === 401 || modelStatus === 403) break;
+      if (modelStatus === 400 && !modelName.includes("preview")) break;
     }
 
     const primary = errors.find(e => e.status !== 404) || errors[0] || { model: params.geminiModel, status: 500, detail: "" };

@@ -1627,13 +1627,11 @@ async function callGeminiAudioGradeWithSingleKey(params: {
     "gemini-1.5-pro",
     "gemini-2.5-pro"
   ]);
-  // Tránh gemini-2.5-pro trên gói miễn phí (quota = 0, gây 429 tức thì); dùng Flash & Flash-Lite đa luồng
+  // Ưu tiên gemini-2.5-flash (nghe giọng Việt & soi lỗi IPA chuẩn nhất), dự phòng tự động bằng flash-lite
   const proAudioModels = Array.from(
     new Set([
       "gemini-2.5-flash",
       "gemini-2.5-flash-lite",
-      "gemini-3.5-flash",
-      "gemini-3.5-flash-lite",
       "gemini-flash-latest"
     ])
   ).filter(m => Boolean(m) && !RETIRED_MODELS.has(m));
@@ -1642,15 +1640,13 @@ async function callGeminiAudioGradeWithSingleKey(params: {
     new Set([
       "gemini-2.5-flash",
       "gemini-2.5-flash-lite",
-      "gemini-3.5-flash",
-      "gemini-3.5-flash-lite",
       params.geminiModel,
       "gemini-flash-latest",
       "gemini-flash-lite-latest"
     ])
   )
     .filter(m => Boolean(m) && !RETIRED_MODELS.has(m))
-    .slice(0, 7);
+    .slice(0, 5);
 
   let keyQuotaDead = false;
   let lastQuotaError = "";
@@ -1967,8 +1963,8 @@ async function callGeminiAudioGradeWithSingleKey(params: {
         attempt === 0
           ? gradingPrompt
           : `${gradingPrompt}\n\nLƯU Ý BẮT BUỘC: Trả về ĐÚNG 1 đối tượng JSON chuẩn RFC 8259, không có dấu phẩy thừa trước } hoặc ], mọi chuỗi phải escape dấu ngoặc kép đúng chuẩn.`;
-      // Giới hạn thinkingBudget hợp lý để rà soát kỹ từng câu mà không bị timeout
-      const step2ThinkingBudget = attempt === 0 ? 512 : 0;
+      // Tối ưu thinkingBudget=128: vừa đủ suy luận sâu giữ chuẩn band VSTEP, vừa tiết kiệm ~25% chi phí output & phản hồi nhanh hơn
+      const step2ThinkingBudget = attempt === 0 ? 128 : 0;
       const step2Parts: Array<Record<string, unknown>> = uploaded
         ? [
             { fileData: { mimeType: uploaded.mimeType, fileUri: uploaded.fileUri } },
@@ -2101,8 +2097,8 @@ async function callGeminiAudioGradeStreaming(params: {
     error: "Chưa cấu hình GEMINI_API_KEY."
   };
 
-  // Thử tối đa 2 Gemini API key để giữ thời gian phản hồi gọn nhẹ
-  const keysToTry = params.geminiApiKeys.slice(0, 2);
+  // Cho phép xoay vòng tối đa 5 Gemini API key nếu giáo viên cấu hình nhiều project khác nhau
+  const keysToTry = params.geminiApiKeys.slice(0, 5);
   for (let idx = 0; idx < keysToTry.length; idx++) {
     const key = keysToTry[idx];
     const res = await callGeminiAudioGradeWithSingleKey({
@@ -2210,6 +2206,12 @@ async function callGeminiAudioGradeStreaming(params: {
         gemini_fallback_status: lastErr.status
       };
       return { ok: true as const, parsed };
+    } else if (groqGrade.error) {
+      lastErr = {
+        ok: false,
+        status: lastErr.status,
+        error: `${lastErr.error} | Dự phòng Groq: ${groqGrade.error.slice(0, 120)}`
+      };
     }
   }
 

@@ -1025,7 +1025,7 @@ async function streamStorageUrlToGeminiFilesApi(
   // Bước B: Mở stream tải từ Supabase Storage và pipe thẳng (zero-copy, 0 MB RAM) lên uploadUrl
   let dlRes: Response;
   try {
-    dlRes = await fetch(signedAudioUrl, { signal: AbortSignal.timeout(35000) });
+    dlRes = await fetch(signedAudioUrl, { signal: AbortSignal.timeout(20000) });
   } catch (err) {
     return {
       ok: false,
@@ -1066,7 +1066,7 @@ async function streamStorageUrlToGeminiFilesApi(
       method: "POST",
       headers: uploadHeaders,
       body: dlRes.body,
-      signal: AbortSignal.timeout(55000)
+      signal: AbortSignal.timeout(25000)
     });
   } catch (err) {
     return {
@@ -1098,11 +1098,11 @@ async function streamStorageUrlToGeminiFilesApi(
   }
 
   if (state !== "ACTIVE" && fileName) {
-    for (let i = 0; i < 10; i++) {
+    for (let i = 0; i < 5; i++) {
       await new Promise(r => setTimeout(r, 1000));
       const checkRes = await fetch(
         `https://generativelanguage.googleapis.com/v1beta/${fileName}?key=${encodeURIComponent(geminiApiKey)}`,
-        { signal: AbortSignal.timeout(10000) }
+        { signal: AbortSignal.timeout(5000) }
       );
       if (checkRes.ok) {
         const checkJson = await checkRes.json().catch(() => ({}));
@@ -1123,7 +1123,7 @@ async function deleteGeminiFileBestEffort(geminiApiKey: string, fileName: string
   try {
     await fetch(
       `https://generativelanguage.googleapis.com/v1beta/${fileName}?key=${encodeURIComponent(geminiApiKey)}`,
-      { method: "DELETE" }
+      { method: "DELETE", signal: AbortSignal.timeout(4000) }
     );
   } catch (_e) {}
 }
@@ -1280,6 +1280,13 @@ async function callOpenRouterAudioGrade(params: {
   const models = Array.from(
     new Set([customModel, "google/gemini-2.5-flash", "google/gemini-2.5-flash-lite"].filter(Boolean))
   );
+
+  const startedAt = Date.now();
+  // Khóa trần tổng 115 giây (thấp hơn hẳn mức 150s Wall-Clock của Supabase Free để TUYỆT ĐỐI không bị ngắt 546):
+  // - Dành tối đa 82s đầu cho Whisper + xoay vòng Gemini chính chủ
+  // - Luôn giữ lại tối thiểu ~33s cuối cho dự phòng Groq (chạy 3-8s là xong!)
+  const totalDeadlineMs = startedAt + 115000;
+  const geminiDeadlineMs = startedAt + 82000;
 
   const cleanOverride = String(params.overrideTranscript || "").replace(/\s{2,}/g, " ").trim();
   const isTextOnlyOverride = Boolean(cleanOverride && countRealWords(cleanOverride) >= 2);
@@ -1489,6 +1496,7 @@ async function callOpenRouterAudioGrade(params: {
     let lastParseErr = "";
 
     for (let attempt = 0; attempt < 2; attempt++) {
+      if (attempt > 0 && params.deadlineMs && params.deadlineMs - Date.now() < 12000) break;
       const promptForAttempt =
         attempt === 0
           ? `${gradingPrompt}\n\nBẮT BUỘC: Trả về ĐÚNG 1 đối tượng JSON hợp lệ theo đúng các khóa đã yêu cầu, không kèm markdown code fence.`
@@ -1780,7 +1788,7 @@ async function transcribeWithGroqWhisper(params: {
           method: "POST",
           headers: { Authorization: `Bearer ${apiKey}` },
           body: form,
-          signal: AbortSignal.timeout(35000)
+          signal: AbortSignal.timeout(22000)
         });
 
         if (!res.ok) {
@@ -1854,7 +1862,7 @@ async function discoverGroqChatModels(apiKey: string): Promise<string[]> {
     const res = await fetch("https://api.groq.com/openai/v1/models", {
       method: "GET",
       headers: { Authorization: `Bearer ${apiKey}` },
-      signal: AbortSignal.timeout(8000)
+      signal: AbortSignal.timeout(5000)
     });
     if (!res.ok) return defaultModels;
     const data = await res.json().catch(() => ({}));
@@ -1894,6 +1902,7 @@ async function discoverGroqChatModels(apiKey: string): Promise<string[]> {
 async function callGroqChatJsonGrade(params: {
   groqApiKeys: string[];
   promptText: string;
+  deadlineMs?: number;
 }): Promise<
   | { ok: true; parsed: Record<string, unknown>; modelUsed: string }
   | { ok: false; status: number; error: string }
@@ -1907,12 +1916,17 @@ async function callGroqChatJsonGrade(params: {
   const modelErrs: string[] = [];
 
   for (const apiKey of params.groqApiKeys.slice(0, 2)) {
+    if (params.deadlineMs && params.deadlineMs - Date.now() < 6000) break;
     const groqTextModels = await discoverGroqChatModels(apiKey);
     for (const modelName of groqTextModels) {
+      if (params.deadlineMs && params.deadlineMs - Date.now() < 6000) break;
       const isGptOss = /gpt-oss/i.test(modelName);
       const isQwen3 = /qwen3/i.test(modelName);
 
       for (let attempt = 0; attempt < 2; attempt++) {
+        const remMs = params.deadlineMs ? params.deadlineMs - Date.now() : 24000;
+        if (remMs < 6000) break;
+        const reqTimeoutMs = Math.min(24000, Math.max(6000, remMs));
         try {
           const promptForAttempt =
             attempt === 0
@@ -1953,11 +1967,14 @@ async function callGroqChatJsonGrade(params: {
               "Content-Type": "application/json"
             },
             body: JSON.stringify(buildPayload(true, true)),
-            signal: AbortSignal.timeout(45000)
+            signal: AbortSignal.timeout(reqTimeoutMs)
           });
 
           // Nếu model từ chối response_format hoặc reasoning_effort (HTTP 400), thử lại payload thuần JSON qua prompt
-          if (!res.ok && res.status === 400) {
+          if (!res.ok && res.status === 400 && (!params.deadlineMs || params.deadlineMs - Date.now() >= 6000)) {
+            const retryTimeoutMs = params.deadlineMs
+              ? Math.min(20000, Math.max(6000, params.deadlineMs - Date.now()))
+              : 20000;
             res = await fetch("https://api.groq.com/openai/v1/chat/completions", {
               method: "POST",
               headers: {
@@ -1965,7 +1982,7 @@ async function callGroqChatJsonGrade(params: {
                 "Content-Type": "application/json"
               },
               body: JSON.stringify(buildPayload(false, false)),
-              signal: AbortSignal.timeout(45000)
+              signal: AbortSignal.timeout(retryTimeoutMs)
             });
           }
 
@@ -2015,6 +2032,7 @@ async function callGeminiAudioGradeWithSingleKey(params: {
   promptText: string;
   durationSec?: number;
   overrideTranscript?: string;
+  deadlineMs?: number;
   precomputedWhisper?:
     | { ok: true; transcript: string; timestampedDraft: string; isSilent: boolean; modelUsed: string }
     | { ok: false; error: string }
@@ -2047,20 +2065,20 @@ async function callGeminiAudioGradeWithSingleKey(params: {
     "gemini-1.5-pro",
     "gemini-2.5-pro"
   ]);
-  // Chỉ giữ các model có bể hạn mức miễn phí RIÊNG (bỏ alias trùng quota như gemini-flash-latest để tiết kiệm CPU Edge Function)
+  // Chỉ giữ các model có bể hạn mức miễn phí RIÊNG (ưu tiên 2.5-flash & 2.5-flash-lite phản hồi nhanh trước 3-flash-preview)
   const proAudioModels = Array.from(
     new Set([
       "gemini-2.5-flash",
-      "gemini-3-flash-preview",
-      "gemini-2.5-flash-lite"
+      "gemini-2.5-flash-lite",
+      "gemini-3-flash-preview"
     ])
   ).filter(m => Boolean(m) && !RETIRED_MODELS.has(m));
 
   const fallbackModels = Array.from(
     new Set([
       "gemini-2.5-flash",
-      "gemini-3-flash-preview",
       "gemini-2.5-flash-lite",
+      "gemini-3-flash-preview",
       "gemini-3.1-flash-lite-preview"
     ])
   ).filter(m => Boolean(m) && !RETIRED_MODELS.has(m));
@@ -2085,15 +2103,26 @@ async function callGeminiAudioGradeWithSingleKey(params: {
     }
     const errors: Array<{ model: string; status: number; detail: string }> = [];
     for (const modelName of modelList) {
+      const remMs = params.deadlineMs ? params.deadlineMs - Date.now() : 28000;
+      if (remMs < 8000) {
+        errors.push({ model: modelName, status: 504, detail: "Hết thời gian chờ an toàn Gemini (chuyển dự phòng)." });
+        break;
+      }
+      const perModelTimeoutMs = Math.min(26000, Math.max(8000, remMs));
       const endpoint = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(modelName)}:generateContent?key=${encodeURIComponent(params.geminiApiKey)}`;
       const genCfg: Record<string, unknown> = {
         temperature,
         maxOutputTokens: 8192
       };
       if (typeof thinkingBudget === "number") {
-        // Gemini 2.5 Pro / 3 Pro bắt buộc thinkingBudget >= 128 (không chấp nhận 0)
-        const isPro = /(?:2\.5-pro|3-pro|3\.1-pro)/i.test(modelName);
-        genCfg.thinkingConfig = { thinkingBudget: isPro ? Math.max(128, thinkingBudget) : Math.max(0, thinkingBudget) };
+        // Gemini 3.x dùng thinkingLevel ("LOW") thay vì thinkingBudget để tránh treo suy nghĩ sâu 60s;
+        // Gemini 2.5 dùng thinkingBudget gọn (128 hoặc 0).
+        if (/^gemini-3/i.test(modelName)) {
+          genCfg.thinkingConfig = { thinkingLevel: "LOW" };
+        } else {
+          const isPro = /(?:2\.5-pro|3-pro|3\.1-pro)/i.test(modelName);
+          genCfg.thinkingConfig = { thinkingBudget: isPro ? Math.max(128, thinkingBudget) : Math.max(0, thinkingBudget) };
+        }
       }
       if (expectJson) {
         genCfg.responseMimeType = "application/json";
@@ -2111,11 +2140,19 @@ async function callGeminiAudioGradeWithSingleKey(params: {
             contents: [{ role: "user", parts }],
             generationConfig: genCfg
           }),
-          signal: AbortSignal.timeout(65000)
+          signal: AbortSignal.timeout(perModelTimeoutMs)
         });
 
         // Nếu model từ chối responseSchema hoặc thinkingConfig (HTTP 400), tự động gọi lại với config cơ bản
-        if (!res.ok && res.status === 400 && (useSchema || typeof thinkingBudget === "number")) {
+        if (
+          !res.ok &&
+          res.status === 400 &&
+          (useSchema || typeof thinkingBudget === "number") &&
+          (!params.deadlineMs || params.deadlineMs - Date.now() >= 8000)
+        ) {
+          const retryTimeoutMs = params.deadlineMs
+            ? Math.min(24000, Math.max(8000, params.deadlineMs - Date.now()))
+            : 24000;
           const retryCfg: Record<string, unknown> = { temperature, maxOutputTokens: 8192 };
           if (expectJson) retryCfg.responseMimeType = "application/json";
           res = await fetch(endpoint, {
@@ -2125,7 +2162,7 @@ async function callGeminiAudioGradeWithSingleKey(params: {
               contents: [{ role: "user", parts }],
               generationConfig: retryCfg
             }),
-            signal: AbortSignal.timeout(65000)
+            signal: AbortSignal.timeout(retryTimeoutMs)
           });
         }
       } catch (fetchErr) {
@@ -2209,7 +2246,14 @@ async function callGeminiAudioGradeWithSingleKey(params: {
     let dgDiagErr = "";
 
     // ƯU TIÊN 1: BẢN CHÉP DO GIÁO VIÊN TRỰC TIẾP CHỈNH SỬA (teacher:override)
-    const cleanOverride = String(params.overrideTranscript || "").replace(/\s{2,}/g, " ").trim();
+    const startedAt = Date.now();
+  // Khóa trần tổng 115 giây (thấp hơn hẳn mức 150s Wall-Clock của Supabase Free để TUYỆT ĐỐI không bị ngắt 546):
+  // - Dành tối đa 82s đầu cho Whisper + xoay vòng Gemini chính chủ
+  // - Luôn giữ lại tối thiểu ~33s cuối cho dự phòng Groq (chạy 3-8s là xong!)
+  const totalDeadlineMs = startedAt + 115000;
+  const geminiDeadlineMs = startedAt + 82000;
+
+  const cleanOverride = String(params.overrideTranscript || "").replace(/\s{2,}/g, " ").trim();
     if (cleanOverride) {
       const ovCheck = checkTranscriptMeaningful(cleanOverride);
       if (!ovCheck.unintelligible) {
@@ -2375,6 +2419,7 @@ async function callGeminiAudioGradeWithSingleKey(params: {
     let lastParseErr = "";
 
     for (let attempt = 0; attempt < 2; attempt++) {
+      if (attempt > 0 && params.deadlineMs && params.deadlineMs - Date.now() < 12000) break;
       const promptForAttempt =
         attempt === 0
           ? gradingPrompt
@@ -2478,6 +2523,13 @@ async function callGeminiAudioGradeStreaming(params: {
   overrideTranscript?: string;
   buildGradingPrompt: (verifiedTranscript: string, transcriptLocked: boolean, textOnlyOverride: boolean) => string;
 }) {
+  const startedAt = Date.now();
+  // Khóa trần tổng 115 giây (thấp hơn hẳn mức 150s Wall-Clock của Supabase Free để TUYỆT ĐỐI không bị ngắt 546):
+  // - Dành tối đa 82s đầu cho Whisper + xoay vòng Gemini chính chủ
+  // - Luôn giữ lại tối thiểu ~33s cuối cho dự phòng Groq (chạy 3-8s là xong!)
+  const totalDeadlineMs = startedAt + 115000;
+  const geminiDeadlineMs = startedAt + 82000;
+
   const cleanOverride = String(params.overrideTranscript || "").replace(/\s{2,}/g, " ").trim();
   const hasOverride = Boolean(cleanOverride && countRealWords(cleanOverride) >= 2);
 
@@ -2536,12 +2588,10 @@ async function callGeminiAudioGradeStreaming(params: {
   }
 
   // Xoay vòng tối đa 3 Gemini API key (đã đảo thứ tự ngẫu nhiên mỗi lượt ở parseGeminiApiKeys).
-  // Giới hạn tối đa 2 lần stream upload file ghi âm qua TLS để KHÔNG BAO GIỜ chạm trần 2s CPU (WORKER_LIMIT) của Supabase Free Tier;
-  // nếu sang key thứ 3 và đã có sẵn bản chép Whisper/Deepgram -> chấm text-only siêu nhẹ (0 MB upload)!
-  const startedAt = Date.now();
+  // Giới hạn tối đa 2 lần stream upload file ghi âm qua TLS + khóa chặt hạn mức 82s để luôn dư thời gian cho Groq và không bao giờ dính lỗi 546 (150s)!
   const keysToTry = params.geminiApiKeys.slice(0, 3);
   for (let idx = 0; idx < keysToTry.length; idx++) {
-    if (idx > 0 && Date.now() - startedAt > 75000) break;
+    if (idx > 0 && geminiDeadlineMs - Date.now() < 12000) break;
     const useLightTextOnlyOnThirdKey = idx >= 2 && !hasOverride && countRealWords(savedTranscript) >= 2;
     if (idx >= 2 && !hasOverride && !useLightTextOnlyOnThirdKey) break;
 
@@ -2556,6 +2606,7 @@ async function callGeminiAudioGradeStreaming(params: {
       promptText: params.promptText,
       durationSec: params.durationSec,
       overrideTranscript: useLightTextOnlyOnThirdKey ? savedTranscript : params.overrideTranscript,
+      deadlineMs: geminiDeadlineMs,
       precomputedWhisper,
       buildGradingPrompt: params.buildGradingPrompt
     });
@@ -2643,7 +2694,8 @@ async function callGeminiAudioGradeStreaming(params: {
     const fallbackPrompt = params.buildGradingPrompt(savedTranscript, true, true);
     const groqGrade = await callGroqChatJsonGrade({
       groqApiKeys: params.groqApiKeys,
-      promptText: fallbackPrompt
+      promptText: fallbackPrompt,
+      deadlineMs: totalDeadlineMs
     });
 
     if (groqGrade.ok) {

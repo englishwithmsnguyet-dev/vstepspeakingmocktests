@@ -606,7 +606,7 @@ YÊU CẦU CHẤM CHI TIẾT & ĐỐI CHIẾU SÁT ĐỀ BÀI CHO PART ${partNum
    - Liệt kê lần lượt từng yêu cầu cụ thể có trong đề bài Part ${partNum} đang chấm:
      * Nếu Part 1: liệt kê đủ từng câu hỏi trong cả 2 chủ đề (tối đa 6 câu) + kiểm tra thật kỹ xem thí sinh có trả lời ĐÚNG CHỦ ĐỀ và TRÚNG TRỌNG TÂM câu hỏi không (green tea / When / Where / Why...); nếu lạc chủ đề (vd nói sang coffee), chỉ lặp câu hỏi, hoặc trả lời sai trọng tâm → bắt buộc gắn "mismatch".
      * Nếu Part 2: liệt kê đủ 4 mục kiểm tra khắt khe: (1) Chọn rõ đúng 1 trong 3 phương án đề cho; (2) Nêu lý do cụ thể, hợp lý để giải quyết tình huống đề bài (CHỈ gắn "covered" khi có lập luận hợp lý gắn bối cảnh đề; nếu lý do sáo rỗng/vô nghĩa kiểu "because it's the first one" hoặc không giải quyết tình huống → BẮT BUỘC gắn "mismatch"!); (3) Phản biện & nêu lý do loại 2 phương án còn lại; (4) Đúng nhân vật, hoàn cảnh & mục tiêu tình huống trong đề.
-     * Nếu Part 3: liệt kê 5 mục (Đúng dạng đề — vd hỏi *factors/reasons/ways* hay *benefits*; 3 nhánh gợi ý trên sơ đồ — nếu chỉ đọc tên nhánh mà không giải thích/phát triển ý thì gắn "mismatch"; Các câu Follow-up). KHÔNG tạo mục kiểm tra "Ý riêng (Your own idea)" và KHÔNG đánh dấu thiếu ý riêng vì nhánh này không bắt buộc!
+     * Nếu Part 3: liệt kê ĐÚNG 5 mục: (1) Đúng dạng đề (vd hỏi factors/reasons/ways hay benefits); (2), (3), (4) TÁCH RIÊNG 3 nhánh gợi ý chính trên sơ đồ thành 3 mục riêng (KHÔNG gộp 3 nhánh thành 1 mục; nếu chỉ đọc tên nhánh mà không giải thích thì gắn "mismatch"); (5) GỘP CHUNG "Các câu Follow-up" thành 1 mục duy nhất (KHÔNG tách thành 3 mục Follow-up riêng gây trừ điểm oan! Nếu thí sinh đã trình bày tốt 3 nhánh sơ đồ + ít nhất 1 câu Follow-up thì bài VẪN ĐẠT B1 4.5–5.5, chỉ chưa lên Đạt B2 nếu còn bỏ sót câu Follow-up). KHÔNG tạo mục kiểm tra "Ý riêng (Your own idea)" và KHÔNG đánh dấu thiếu ý riêng vì nhánh này không bắt buộc!
    - Mỗi mục trả về: "item_vi" (tên ngắn gọn yêu cầu đề), "status" (chỉ nhận "covered" = Đúng đề & giải quyết được yêu cầu, "mismatch" = Lạc chủ đề / Lệch dạng đề / Không giải quyết được tình huống / Lý do sáo rỗng vô nghĩa, hoặc "missing" = Bỏ sót), "note_vi" (nhận xét thẳng thắn ngắn gọn 1 câu).
 7. "idea_expansions": tối đa 4 mục chỉ rõ chỗ ý tưởng còn "cụt" hoặc câu hỏi/nhánh sơ đồ chính bị thí sinh bỏ sót (KHÔNG yêu cầu hay nhắc thiếu "Ý riêng [your own idea]" ở Part 3), kèm 1–2 câu tiếng Anh mẫu chuẩn Level ${level} và nghĩa tiếng Việt.
 8. "natural_spoken_version": viết lại 1 bài nói mẫu hoàn chỉnh, ĐÚNG CHỦ ĐỀ VÀ ĐÚNG DẠNG ĐỀ BÀI (đúng *green tea*, đúng *factors/reasons/ways/benefits* như đề yêu cầu — KHÔNG hùa theo phần nói lạc đề), tự nhiên ở chuẩn Level ${level} dựa trên các ý phù hợp của thí sinh.
@@ -931,13 +931,21 @@ function normalizePartReview(raw: Record<string, unknown>, partNum: 1 | 2 | 3) {
     if (missingCount >= 1 && realWords < 95) scoreCap = Math.min(scoreCap, 3.5);
     else if (missingCount >= 1) scoreCap = Math.min(scoreCap, 4.75);
   } else {
+    // Part 3: Tách riêng lỗi bỏ sót nhánh chính trên sơ đồ (coreMissingCount) với bỏ sót câu Follow-up (followUpMissingCount).
+    // Học viên trình bày đủ 3 nhánh sơ đồ rõ ràng (≥ 95 từ) nhưng chỉ kịp trả lời 1 câu Follow-up VẪN ĐẠT B1 bình thường (không bị kéo oan xuống 3.5)!
+    const isFollowUpItem = (pc: { item_vi: string; note_vi: string }) =>
+      /follow[\s-]*up|câu hỏi phụ|câu hỏi mở rộng/i.test(`${pc.item_vi} ${pc.note_vi}`);
+    const coreMissingCount = promptChecklist.filter(pc => pc.status === "missing" && !isFollowUpItem(pc)).length;
+    const followUpMissingCount = promptChecklist.filter(pc => pc.status === "missing" && isFollowUpItem(pc)).length;
+
     if (realWords < 40) scoreCap = Math.min(scoreCap, 2.5);
-    else if (realWords < 80) scoreCap = Math.min(scoreCap, 3.5);
+    else if (realWords < 75) scoreCap = Math.min(scoreCap, 3.5);
     if (mismatchCount >= 2) scoreCap = Math.min(scoreCap, 3.0);
-    else if (mismatchCount >= 1 && missingCount >= 1) scoreCap = Math.min(scoreCap, 3.5);
+    else if (mismatchCount >= 1 && coreMissingCount >= 1) scoreCap = Math.min(scoreCap, 3.5);
     else if (mismatchCount >= 1) scoreCap = Math.min(scoreCap, 4.75);
-    if (missingCount >= 2) scoreCap = Math.min(scoreCap, 3.5);
-    else if (missingCount >= 1 && realWords < 110) scoreCap = Math.min(scoreCap, 3.75);
+    if (coreMissingCount >= 2) scoreCap = Math.min(scoreCap, 3.5);
+    else if (coreMissingCount >= 1 && realWords < 100) scoreCap = Math.min(scoreCap, 3.75);
+    if (followUpMissingCount >= 2) scoreCap = Math.min(scoreCap, 5.75);
   }
 
   const finalScore = hasValidScore ? roundQuarterStep(Math.min(roundedScore, scoreCap)) : 0;

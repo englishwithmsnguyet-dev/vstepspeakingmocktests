@@ -163,6 +163,21 @@
       margin-top: 10px; padding: 10px 12px; border-radius: 10px;
       background: #f0fdf4; border: 1.5px solid #86efac;
     }
+    .tg-quick-band-bar {
+      display: flex; flex-wrap: wrap; align-items: flex-end; gap: 8px;
+      padding: 10px 12px; margin-bottom: 12px; border-radius: 10px;
+      background: #fffbeb; border: 1.5px solid #fcd34d;
+    }
+    .tg-quick-band-item {
+      flex: 1; min-width: 130px;
+    }
+    .tg-quick-band-item label {
+      display: block; font-size: 11px; font-weight: 800; color: #92400e; margin-bottom: 3px;
+    }
+    .tg-quick-band-item select {
+      width: 100%; padding: 5px 8px; font-size: 12.5px; font-weight: 800;
+      border: 1.5px solid #f59e0b; border-radius: 8px; background: #fff; color: #18181b;
+    }
     .tg-list-tabs {
       display: flex; gap: 8px; flex-wrap: wrap; margin-bottom: 14px;
     }
@@ -253,6 +268,8 @@
         releasingId: "",
         deletingId: "",
         verdictSavingId: "",
+        quickBandSavingId: "",
+        openDetailsIds: {},
         manualOpenId: "",
         manualSavingId: "",
         transcriptOpenId: "",
@@ -1040,6 +1057,115 @@
             render();
           }
         }, 3500);
+      }
+
+      async function saveQuickPartBands(subId) {
+        const client = getClient();
+        const item = state.submissions.find(x => x.id === subId);
+        if (!client || !item || !item.reviewJson || state.quickBandSavingId) return;
+
+        const ovEl = document.getElementById(`tg-qb-overall-${subId}`);
+        const p1El = document.getElementById(`tg-qb-p1-${subId}`);
+        const p2El = document.getElementById(`tg-qb-p2-${subId}`);
+        const p3El = document.getElementById(`tg-qb-p3-${subId}`);
+
+        const chosenOverall = String(ovEl ? ovEl.value : "").trim();
+        const pBands = {
+          part1: String(p1El ? p1El.value : "").trim(),
+          part2: String(p2El ? p2El.value : "").trim(),
+          part3: String(p3El ? p3El.value : "").trim()
+        };
+
+        if (!chosenOverall && !pBands.part1 && !pBands.part2 && !pBands.part3) {
+          alert("Vui lòng chọn ít nhất 1 mức đạt (Tổng thể hoặc Part 1/2/3) trước khi lưu.");
+          return;
+        }
+
+        state.openDetailsIds[subId] = true;
+        state.quickBandSavingId = subId;
+        render();
+
+        const nowIso = new Date().toISOString();
+        const existingJson = JSON.parse(JSON.stringify(item.reviewJson));
+        const prevOv =
+          existingJson.teacher_override && typeof existingJson.teacher_override === "object"
+            ? existingJson.teacher_override
+            : {};
+
+        const prevOverall = String(existingJson.estimated_band || "").trim();
+        if (chosenOverall) {
+          existingJson.estimated_band = chosenOverall;
+          if (prevOverall && prevOverall !== chosenOverall && typeof existingJson.overall_comment === "string") {
+            existingJson.overall_comment = existingJson.overall_comment.replace(
+              `đạt mức ${prevOverall}`,
+              `đạt mức ${chosenOverall}`
+            );
+          }
+        }
+
+        if (existingJson.parts && typeof existingJson.parts === "object") {
+          [1, 2, 3].forEach(n => {
+            const pk = `part${n}`;
+            const nb = pBands[pk];
+            if (nb && existingJson.parts[pk] && typeof existingJson.parts[pk] === "object" && !existingJson.parts[pk].skipped) {
+              const oldPb = String(existingJson.parts[pk].estimated_band || "").trim();
+              existingJson.parts[pk].estimated_band = nb;
+              if (oldPb && oldPb !== nb) {
+                existingJson.parts[pk].level_assessment = nb;
+                if (typeof existingJson.overall_comment === "string") {
+                  existingJson.overall_comment = existingJson.overall_comment.replace(
+                    `Part ${n} (${oldPb})`,
+                    `Part ${n} (${nb})`
+                  );
+                }
+              }
+            }
+          });
+        }
+
+        const prevApb =
+          prevOv.approved_part_bands && typeof prevOv.approved_part_bands === "object"
+            ? prevOv.approved_part_bands
+            : {};
+        existingJson.teacher_override = {
+          ...prevOv,
+          approved_band: chosenOverall || prevOv.approved_band || "",
+          approved_part_bands: {
+            part1: pBands.part1 || prevApb.part1 || "",
+            part2: pBands.part2 || prevApb.part2 || "",
+            part3: pBands.part3 || prevApb.part3 || ""
+          },
+          reviewed_by: state.teacherEmail,
+          reviewed_at: nowIso
+        };
+
+        const { error } = await client
+          .from("mock_speaking_ai_reviews")
+          .update({
+            review_json: existingJson,
+            updated_at: nowIso
+          })
+          .eq("submission_id", subId);
+
+        state.quickBandSavingId = "";
+        if (error) {
+          render();
+          alert("Không lưu được mức đạt: " + error.message);
+          return;
+        }
+
+        item.reviewJson = existingJson;
+        item.teacherOverride = existingJson.teacher_override;
+        state.savedToastId = subId;
+        state.savedToastText = "💾 Đã cập nhật mức đạt Tổng thể & Part 1–3 thành công (học viên sẽ thấy đúng mức mới)!";
+        render();
+        setTimeout(() => {
+          if (state.savedToastId === subId) {
+            state.savedToastId = "";
+            state.savedToastText = "";
+            render();
+          }
+        }, 4000);
       }
 
       async function saveTeacherManualGrade(subId, releaseNow) {
@@ -1934,12 +2060,52 @@
 
             ${
               s.hasReady
-                ? `<details class="tg-details">
-                    <summary>📝 Xem chi tiết bài sửa (Part 1, Part 2, Part 3 · ${escapeHtml(band || (tOv && tOv.overall_band) || "")})</summary>
+                ? (() => {
+                    const rjParts = (rj && rj.parts) || {};
+                    const apb = (tOv && tOv.approved_part_bands) || {};
+                    const effOverall = String((tOv && tOv.approved_band) || band || (tOv && tOv.overall_band) || "").trim();
+                    const getQuickPartBand = n => {
+                      const pObj = rjParts[`part${n}`];
+                      if (!pObj || pObj.skipped) return "";
+                      return String(apb[`part${n}`] || pObj.estimated_band || "").trim();
+                    };
+                    const isQuickBusy = state.quickBandSavingId === s.id;
+                    const isDetailsOpen = Boolean(state.openDetailsIds[s.id]);
+                    const partIcons = { 1: "🎙️", 2: "💡", 3: "🧭" };
+                    return `<details class="tg-details" data-review-details="${escapeHtml(s.id)}" ${isDetailsOpen ? "open" : ""}>
+                    <summary>📝 Xem chi tiết bài sửa (Part 1, Part 2, Part 3 · ${escapeHtml(effOverall)})</summary>
                     <div style="padding:12px;">
+                      ${
+                        rj && rj.parts
+                          ? `<div class="tg-quick-band-bar">
+                              <div class="tg-quick-band-item">
+                                <label for="tg-qb-overall-${escapeHtml(s.id)}">📊 Tổng thể</label>
+                                <select id="tg-qb-overall-${escapeHtml(s.id)}">
+                                  ${renderBandOptions(effOverall)}
+                                </select>
+                              </div>
+                              ${[1, 2, 3]
+                                .map(n => {
+                                  const pObj = rjParts[`part${n}`];
+                                  const isEmpty = !pObj || pObj.skipped;
+                                  return `<div class="tg-quick-band-item">
+                                    <label for="tg-qb-p${n}-${escapeHtml(s.id)}">${partIcons[n]} Part ${n}</label>
+                                    <select id="tg-qb-p${n}-${escapeHtml(s.id)}" ${isEmpty ? "disabled" : ""}>
+                                      ${isEmpty ? `<option value="">Trống</option>` : renderBandOptions(getQuickPartBand(n))}
+                                    </select>
+                                  </div>`;
+                                })
+                                .join("")}
+                              <button type="button" class="tg-btn primary" style="padding:6px 12px;font-size:12.5px;white-space:nowrap;" data-save-quick-bands="${escapeHtml(s.id)}" ${isQuickBusy ? "disabled" : ""}>
+                                ${isQuickBusy ? "⏳ Đang lưu..." : "💾 Lưu mức đạt"}
+                              </button>
+                            </div>`
+                          : ""
+                      }
                       ${GRADER.renderMockReviewHtml(rj, { targetLevel: s.targetLevel, isTeacherView: true })}
                     </div>
-                  </details>`
+                  </details>`;
+                  })()
                 : ""
             }
           </div>
@@ -2056,6 +2222,13 @@
         document.querySelectorAll("[data-verdict-reject]").forEach(b => (b.onclick = () => setAiVerdict(b.getAttribute("data-verdict-reject"), "rejected")));
         document.querySelectorAll("[data-save-approved-note]").forEach(b => (b.onclick = () => saveApprovedTeacherNote(b.getAttribute("data-save-approved-note"), false)));
         document.querySelectorAll("[data-clear-approved-note]").forEach(b => (b.onclick = () => saveApprovedTeacherNote(b.getAttribute("data-clear-approved-note"), true)));
+        document.querySelectorAll("[data-save-quick-bands]").forEach(b => (b.onclick = () => saveQuickPartBands(b.getAttribute("data-save-quick-bands"))));
+        document.querySelectorAll("[data-review-details]").forEach(det => {
+          det.ontoggle = () => {
+            const id = det.getAttribute("data-review-details");
+            if (id) state.openDetailsIds[id] = det.open;
+          };
+        });
         document.querySelectorAll("[data-toggle-manual]").forEach(b => {
           b.onclick = () => {
             const id = b.getAttribute("data-toggle-manual");

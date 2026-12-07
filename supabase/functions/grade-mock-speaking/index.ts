@@ -1209,6 +1209,348 @@ function parseDeepgramApiKeys(): string[] {
   return [...keys.slice(offset), ...keys.slice(0, offset)];
 }
 
+function parseOpenRouterApiKeys(): string[] {
+  const rawSources = [
+    Deno.env.get("OPENROUTER_API_KEY") || "",
+    Deno.env.get("OPENROUTER_API_KEYS") || "",
+    Deno.env.get("OPENROUTER_API_KEY_2") || "",
+    Deno.env.get("OPENROUTER_API_KEY_3") || ""
+  ];
+  const keys: string[] = [];
+  const seen = new Set<string>();
+  for (const src of rawSources) {
+    src
+      .split(/[\s,;]+/)
+      .map(s => s.trim())
+      .filter(Boolean)
+      .forEach(k => {
+        if (!seen.has(k)) {
+          seen.add(k);
+          keys.push(k);
+        }
+      });
+  }
+  if (keys.length <= 1) return keys;
+  const offset = Math.floor(Math.random() * keys.length);
+  return [...keys.slice(offset), ...keys.slice(0, offset)];
+}
+
+function uint8ArrayToBase64(bytes: Uint8Array): string {
+  const chunkSize = 0x8000;
+  const parts: string[] = [];
+  for (let i = 0; i < bytes.length; i += chunkSize) {
+    const sub = bytes.subarray(i, Math.min(i + chunkSize, bytes.length));
+    let bin = "";
+    for (let j = 0; j < sub.length; j++) {
+      bin += String.fromCharCode(sub[j]);
+    }
+    parts.push(bin);
+  }
+  return btoa(parts.join(""));
+}
+
+function pickOpenRouterAudioFormat(mimeType: string): string {
+  const m = String(mimeType || "").toLowerCase();
+  if (m.includes("mp4") || m.includes("m4a")) return "m4a";
+  if (m.includes("ogg")) return "ogg";
+  if (m.includes("wav")) return "wav";
+  if (m.includes("mpeg") || m.includes("mp3")) return "mp3";
+  if (m.includes("flac")) return "flac";
+  return "webm";
+}
+
+async function callOpenRouterAudioGrade(params: {
+  openRouterApiKeys: string[];
+  signedAudioUrl: string;
+  audioPath: string;
+  promptText: string;
+  savedTranscript: string;
+  savedStep1Model: string;
+  overrideTranscript?: string;
+  buildGradingPrompt: (verifiedTranscript: string, transcriptLocked: boolean, textOnlyOverride: boolean) => string;
+}): Promise<
+  | { ok: true; parsed: Record<string, unknown> }
+  | { ok: false; status: number; error: string }
+> {
+  if (!params.openRouterApiKeys || params.openRouterApiKeys.length === 0) {
+    return { ok: false, status: 500, error: "Chưa cấu hình OPENROUTER_API_KEY." };
+  }
+
+  const customModel = (Deno.env.get("OPENROUTER_MODEL") || "").trim();
+  const models = Array.from(
+    new Set([customModel, "google/gemini-2.5-flash", "google/gemini-2.5-flash-lite"].filter(Boolean))
+  );
+
+  const cleanOverride = String(params.overrideTranscript || "").replace(/\s{2,}/g, " ").trim();
+  const isTextOnlyOverride = Boolean(cleanOverride && countRealWords(cleanOverride) >= 2);
+
+  // Tải file audio (giới hạn an toàn <= 12MB) để đính kèm input_audio base64 cho Gemini qua OpenRouter
+  let audioBase64 = "";
+  let audioFormat = "webm";
+  let audioMime = "audio/webm";
+  let audioBytes = 0;
+
+  if (!isTextOnlyOverride && params.signedAudioUrl) {
+    try {
+      const audioRes = await fetch(params.signedAudioUrl, { signal: AbortSignal.timeout(30000) });
+      if (audioRes.ok) {
+        const buf = new Uint8Array(await audioRes.arrayBuffer());
+        audioBytes = buf.byteLength;
+        if (audioBytes > 0 && audioBytes <= 12 * 1024 * 1024) {
+          const sniffed = sniffAudioMimeFromMagicBytes(buf);
+          audioMime = sniffed || resolveAudioMimeFromMeta(audioRes.headers.get("content-type"), params.audioPath);
+          audioFormat = pickOpenRouterAudioFormat(audioMime);
+          audioBase64 = uint8ArrayToBase64(buf);
+        }
+      }
+    } catch (_e) {
+      // Nếu không tải được audio, vẫn có thể chấm dựa trên savedTranscript nếu có
+    }
+  }
+
+  const callOpenRouterChat = async (
+    apiKey: string,
+    contentParts: Array<Record<string, unknown>>,
+    expectJson: boolean,
+    temperature: number,
+    reasoningMaxTokens: number
+  ): Promise<
+    | { ok: true; rawText: string; modelUsed: string }
+    | { ok: false; status: number; error: string }
+  > => {
+    const errors: Array<{ model: string; status: number; detail: string }> = [];
+    for (const modelName of models) {
+      const payload: Record<string, unknown> = {
+        model: modelName,
+        temperature,
+        max_tokens: expectJson ? 8192 : 2048,
+        messages: [{ role: "user", content: contentParts }]
+      };
+      if (expectJson) {
+        payload.response_format = { type: "json_object" };
+      }
+      if (reasoningMaxTokens >= 0) {
+        payload.reasoning = { max_tokens: reasoningMaxTokens };
+      }
+
+      let res: Response;
+      try {
+        res = await fetch("https://openrouter.ai/api/v1/chat/completions", {
+          method: "POST",
+          headers: {
+            "Authorization": `Bearer ${apiKey}`,
+            "Content-Type": "application/json",
+            "HTTP-Referer": "https://englishwithmsnguyet-dev.github.io",
+            "X-Title": "VSTEP Speaking Mock Tests"
+          },
+          body: JSON.stringify(payload),
+          signal: AbortSignal.timeout(65000)
+        });
+        if (!res.ok && res.status === 400 && (payload.reasoning !== undefined || payload.response_format !== undefined)) {
+          const retryPayload: Record<string, unknown> = {
+            model: modelName,
+            temperature,
+            max_tokens: expectJson ? 8192 : 2048,
+            messages: [{ role: "user", content: contentParts }]
+          };
+          res = await fetch("https://openrouter.ai/api/v1/chat/completions", {
+            method: "POST",
+            headers: {
+              "Authorization": `Bearer ${apiKey}`,
+              "Content-Type": "application/json",
+              "HTTP-Referer": "https://englishwithmsnguyet-dev.github.io",
+              "X-Title": "VSTEP Speaking Mock Tests"
+            },
+            body: JSON.stringify(retryPayload),
+            signal: AbortSignal.timeout(65000)
+          });
+        }
+      } catch (e) {
+        const msg = e instanceof Error ? e.message : String(e);
+        errors.push({ model: modelName, status: 504, detail: msg.slice(0, 120) });
+        continue;
+      }
+
+      if (res.ok) {
+        const data = await res.json();
+        const content = data?.choices?.[0]?.message?.content;
+        const rawText = Array.isArray(content)
+          ? content.map((c: Record<string, unknown>) => String(c?.text || "")).join("").trim()
+          : String(content || "").trim();
+        if (rawText) {
+          return { ok: true, rawText, modelUsed: modelName };
+        }
+        errors.push({ model: modelName, status: 502, detail: "Empty response from OpenRouter" });
+        continue;
+      }
+
+      const errTxt = (await res.text().catch(() => "")).slice(0, 180);
+      errors.push({ model: modelName, status: res.status, detail: errTxt });
+      if (res.status === 401 || res.status === 402 || res.status === 403) break;
+    }
+
+    const primary = errors[0] || { model: models[0], status: 500, detail: "OpenRouter error" };
+    return {
+      ok: false,
+      status: primary.status,
+      error: `OpenRouter API lỗi (${primary.status}): ${primary.detail}`
+    };
+  };
+
+  let lastErr: { ok: false; status: number; error: string } = {
+    ok: false,
+    status: 500,
+    error: "OpenRouter không phản hồi."
+  };
+
+  for (const apiKey of params.openRouterApiKeys.slice(0, 3)) {
+    let transcript = isTextOnlyOverride ? cleanOverride : String(params.savedTranscript || "").trim();
+    let step1Model = isTextOnlyOverride ? "teacher:override" : String(params.savedStep1Model || "").trim();
+
+    // Bước 1: nếu chưa có bản chép lời hợp lệ và có audio -> nhờ Gemini trên OpenRouter nghe chép nguyên văn
+    if (countRealWords(transcript) < 2 && audioBase64) {
+      const topicHintEn = extractEnglishPromptHints(params.promptText);
+      const hintBlock = topicHintEn
+        ? `EXAM TOPIC CONTEXT (only to recognize topic words — NEVER invent words the student did not say):\n"""\n${topicHintEn}\n"""\n\n`
+        : "";
+      const st1Res = await callOpenRouterChat(
+        apiKey,
+        [
+          {
+            type: "text",
+            text:
+              `${hintBlock}You are a verbatim English speech transcriber for a Vietnamese VSTEP test taker. Listen carefully to the ENTIRE audio recording from start to finish and transcribe EVERY English word the speaker actually says, keeping their real grammar mistakes, hesitations, and unfinished sentences intact (do NOT fix or rewrite anything). Output ONLY the plain verbatim transcript text, or literally [SILENT] if there is no audible speech.`
+          },
+          {
+            type: "input_audio",
+            input_audio: { data: audioBase64, format: audioFormat }
+          }
+        ],
+        false,
+        0.0,
+        0
+      );
+      if (!st1Res.ok) {
+        lastErr = st1Res;
+        if (st1Res.status === 401 || st1Res.status === 402 || st1Res.status === 403) continue;
+        return st1Res;
+      }
+      const cleaned = st1Res.rawText
+        .replace(/<[^>]+>/g, " ")
+        .replace(/^["'“]+|["'”]+$/g, "")
+        .replace(/\s{2,}/g, " ")
+        .trim();
+      if (!cleaned || /^\[?(?:SILENT|NO_SPEECH|UNINTELLIGIBLE)\]?$/i.test(cleaned) || countRealWords(cleaned) < 2) {
+        return {
+          ok: true,
+          parsed: {
+            recognized_transcript: "",
+            internal_score: 0,
+            level_assessment: "Bài nói quá nhỏ và hệ thống không nhận diện được",
+            estimated_band: "Chưa đạt B1",
+            overall_comment:
+              "Bài nói quá nhỏ hoặc hầu như không có tiếng nói nên hệ thống không nhận diện được nội dung trong phần này. Bạn hãy kiểm tra lại micro, đặt micro gần miệng hơn, nói to và rõ hơn rồi ghi âm nộp lại nhé!",
+            criteria: {
+              pronunciation_intonation:
+                "Bài nói quá nhỏ và hệ thống không nhận diện được giọng nói để đánh giá phát âm và ngữ điệu.",
+              grammar: "Hệ thống không nhận diện được lời nói nên chưa thể đánh giá ngữ pháp.",
+              vocabulary_vietlish: "Hệ thống không nhận diện được lời nói nên chưa thể đánh giá từ vựng.",
+              coherence_logic: "Cần thu lại phần này rõ tiếng hơn để Trợ lý Miss Nguyệt có thể chấm đầy đủ."
+            },
+            pronunciation_fixes: [],
+            language_corrections: [],
+            idea_expansions: [],
+            natural_spoken_version: "",
+            _meta: {
+              mime_type: audioMime,
+              file_bytes: audioBytes,
+              model_step1: `openrouter:${st1Res.modelUsed}`,
+              model_step2: "silent"
+            }
+          }
+        };
+      }
+      transcript = cleaned;
+      step1Model = `openrouter:${st1Res.modelUsed}`;
+    }
+
+    if (countRealWords(transcript) < 2) {
+      return {
+        ok: false,
+        status: 502,
+        error: "Không có bản ghi âm hợp lệ hoặc bản chép lời để chấm qua OpenRouter."
+      };
+    }
+
+    // Bước 2: Chấm điểm + sửa phát âm & ngữ pháp (gửi kèm audio nếu có)
+    const gradingPrompt = params.buildGradingPrompt(transcript, isTextOnlyOverride, isTextOnlyOverride || !audioBase64);
+    let parsed: Record<string, unknown> | null = null;
+    let step2Model = "";
+    let lastParseErr = "";
+
+    for (let attempt = 0; attempt < 2; attempt++) {
+      const promptForAttempt =
+        attempt === 0
+          ? `${gradingPrompt}\n\nBẮT BUỘC: Trả về ĐÚNG 1 đối tượng JSON hợp lệ theo đúng các khóa đã yêu cầu, không kèm markdown code fence.`
+          : `${gradingPrompt}\n\nBẮT BUỘC: Trả về ĐÚNG 1 đối tượng JSON chuẩn RFC 8259, không dấu phẩy thừa, escape dấu ngoặc kép đúng chuẩn.`;
+      const parts: Array<Record<string, unknown>> = audioBase64
+        ? [
+            { type: "text", text: promptForAttempt },
+            { type: "input_audio", input_audio: { data: audioBase64, format: audioFormat } }
+          ]
+        : [{ type: "text", text: promptForAttempt }];
+
+      const st2Res = await callOpenRouterChat(
+        apiKey,
+        parts,
+        true,
+        attempt === 0 ? 0.2 : 0.0,
+        attempt === 0 ? 128 : 0
+      );
+      if (!st2Res.ok) {
+        lastErr = st2Res;
+        break;
+      }
+      try {
+        const candidate = parseModelJson(st2Res.rawText);
+        if (candidate && typeof candidate === "object" && !Array.isArray(candidate)) {
+          parsed = candidate as Record<string, unknown>;
+          step2Model = `openrouter:${st2Res.modelUsed}`;
+          break;
+        }
+        lastParseErr = "JSON không đúng định dạng đối tượng.";
+      } catch (pe) {
+        lastParseErr = pe instanceof Error ? pe.message : String(pe);
+      }
+    }
+
+    if (parsed) {
+      const step2Transcript = String(parsed.recognized_transcript || "").trim();
+      const finalTranscript =
+        isTextOnlyOverride
+          ? transcript
+          : countRealWords(step2Transcript) >= Math.max(2, Math.floor(countRealWords(transcript) * 0.9))
+            ? step2Transcript
+            : transcript;
+      parsed.recognized_transcript = finalTranscript;
+      parsed._meta = {
+        mime_type: audioBase64 ? audioMime : "text/plain",
+        file_bytes: audioBytes,
+        model_step1: step1Model || step2Model,
+        model_step2: step2Model,
+        words_step1: countRealWords(transcript),
+        words_final: countRealWords(finalTranscript)
+      };
+      return { ok: true, parsed };
+    }
+    if (lastParseErr) {
+      lastErr = { ok: false, status: 502, error: `OpenRouter trả về JSON chưa hợp lệ (${lastParseErr}).` };
+    }
+  }
+
+  return lastErr;
+}
+
 const DEEPGRAM_STOPWORDS = new Set([
   "the", "and", "for", "you", "your", "are", "with", "that", "this", "have", "from", "about",
   "what", "which", "where", "when", "why", "how", "would", "could", "should", "part", "topic",
@@ -2051,6 +2393,7 @@ async function callGeminiAudioGradeWithSingleKey(params: {
 
 async function callGeminiAudioGradeStreaming(params: {
   geminiApiKeys: string[];
+  openRouterApiKeys: string[];
   deepgramApiKeys: string[];
   groqApiKeys: string[];
   geminiModel: string;
@@ -2097,6 +2440,27 @@ async function callGeminiAudioGradeStreaming(params: {
     error: "Chưa cấu hình GEMINI_API_KEY."
   };
 
+  // Nếu giáo viên bật OPENROUTER_PRIORITY=true hoặc không gắn GEMINI_API_KEY -> gọi thẳng OpenRouter (Gemini 2.5 Flash trả phí)
+  const preferOpenRouter =
+    params.openRouterApiKeys.length > 0 &&
+    (params.geminiApiKeys.length === 0 ||
+      String(Deno.env.get("OPENROUTER_PRIORITY") || "").toLowerCase() === "true");
+
+  if (preferOpenRouter) {
+    const orFirst = await callOpenRouterAudioGrade({
+      openRouterApiKeys: params.openRouterApiKeys,
+      signedAudioUrl: params.signedAudioUrl,
+      audioPath: params.audioPath,
+      promptText: params.promptText,
+      savedTranscript,
+      savedStep1Model,
+      overrideTranscript: params.overrideTranscript,
+      buildGradingPrompt: params.buildGradingPrompt
+    });
+    if (orFirst.ok) return orFirst;
+    lastErr = { ok: false, status: orFirst.status, error: orFirst.error };
+  }
+
   // Cho phép xoay vòng tối đa 5 Gemini API key nếu giáo viên cấu hình nhiều project khác nhau
   const keysToTry = params.geminiApiKeys.slice(0, 5);
   for (let idx = 0; idx < keysToTry.length; idx++) {
@@ -2126,6 +2490,26 @@ async function callGeminiAudioGradeStreaming(params: {
     }
     lastErr = { ok: false, status: res.status, error: res.error };
     if (res.status === 400) break;
+  }
+
+  // DỰ PHÒNG TỰ ĐỘNG QUA OPENROUTER (GOOGLE/GEMINI-2.5-FLASH TRẢ PHÍ — NGHE ĐỦ AUDIO GỐC) KHI GEMINI FREE BỊ 429
+  if (!preferOpenRouter && params.openRouterApiKeys.length > 0 && lastErr.status !== 400) {
+    const orRes = await callOpenRouterAudioGrade({
+      openRouterApiKeys: params.openRouterApiKeys,
+      signedAudioUrl: params.signedAudioUrl,
+      audioPath: params.audioPath,
+      promptText: params.promptText,
+      savedTranscript,
+      savedStep1Model,
+      overrideTranscript: params.overrideTranscript,
+      buildGradingPrompt: params.buildGradingPrompt
+    });
+    if (orRes.ok) return orRes;
+    lastErr = {
+      ok: false,
+      status: orRes.status,
+      error: `${lastErr.error} | OpenRouter: ${orRes.error.slice(0, 140)}`
+    };
   }
 
   // CHẾ ĐỘ DỰ PHÒNG TỰ ĐỘNG QUA GROQ AI KHI GEMINI CHẠM HẠN MỨC (429) HOẶC LỖI TẠM THỜI
@@ -2319,8 +2703,10 @@ async function gradeOnePartOfSubmission(
     } else {
       const deepgramApiKeys = parseDeepgramApiKeys();
       const groqApiKeys = parseGroqApiKeys();
+      const openRouterApiKeys = parseOpenRouterApiKeys();
       const gemRes = await callGeminiAudioGradeStreaming({
         geminiApiKeys,
+        openRouterApiKeys,
         deepgramApiKeys,
         groqApiKeys,
         geminiModel,
@@ -2585,6 +2971,7 @@ Deno.serve(async (req: Request) => {
     const supabaseUrl = Deno.env.get("SUPABASE_URL") || "";
     const supabaseServiceRoleKey = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY") || "";
     const geminiApiKeys = parseGeminiApiKeys();
+    const openRouterApiKeys = parseOpenRouterApiKeys();
     const groqApiKeys = parseGroqApiKeys();
     const geminiModel = Deno.env.get("GEMINI_MODEL") || "gemini-flash-latest";
     const cronSecretEnv = Deno.env.get("CRON_SECRET") || "";
@@ -2789,8 +3176,8 @@ Deno.serve(async (req: Request) => {
     // ACTION 2B: CHẤM NGẦM TỪNG PART SAU KHI HỌC VIÊN NỘP (KHÔNG TRẢ REVIEW_JSON)
     // ========================================================================
     if (action === "grade_student_part") {
-      if (geminiApiKeys.length === 0 && groqApiKeys.length === 0) {
-        return jsonResponse({ ok: false, error: "Chưa cấu hình GEMINI_API_KEY hoặc GROQ_API_KEY." }, 500);
+      if (geminiApiKeys.length === 0 && openRouterApiKeys.length === 0 && groqApiKeys.length === 0) {
+        return jsonResponse({ ok: false, error: "Chưa cấu hình GEMINI_API_KEY, OPENROUTER_API_KEY hoặc GROQ_API_KEY." }, 500);
       }
       const submissionId = String(body?.submission_id || "").trim();
       const studentName = String(body?.student_name || "").trim();
@@ -2959,8 +3346,8 @@ Deno.serve(async (req: Request) => {
     // ACTION 5: HÀNG ĐỢI TỰ ĐỘNG CHẤM LẠI (MỖI LẦN CHẤM 1 PART ĐỂ AN TOÀN RAM)
     // ========================================================================
     if (action === "process_queue") {
-      if (geminiApiKeys.length === 0 && groqApiKeys.length === 0) {
-        return jsonResponse({ ok: false, error: "Chưa cấu hình GEMINI_API_KEY hoặc GROQ_API_KEY." }, 500);
+      if (geminiApiKeys.length === 0 && openRouterApiKeys.length === 0 && groqApiKeys.length === 0) {
+        return jsonResponse({ ok: false, error: "Chưa cấu hình GEMINI_API_KEY, OPENROUTER_API_KEY hoặc GROQ_API_KEY." }, 500);
       }
       let isTeacher = false;
       if (!isCronCall) {
@@ -3094,8 +3481,8 @@ Deno.serve(async (req: Request) => {
     // ACTION 6: GIÁO VIÊN CHẤM TỪNG PART TRỰC TIẾP (AN TOÀN RAM/CPU)
     // ========================================================================
     if (action === "grade_now") {
-      if (geminiApiKeys.length === 0 && groqApiKeys.length === 0) {
-        return jsonResponse({ ok: false, error: "Chưa cấu hình GEMINI_API_KEY hoặc GROQ_API_KEY." }, 500);
+      if (geminiApiKeys.length === 0 && openRouterApiKeys.length === 0 && groqApiKeys.length === 0) {
+        return jsonResponse({ ok: false, error: "Chưa cấu hình GEMINI_API_KEY, OPENROUTER_API_KEY hoặc GROQ_API_KEY." }, 500);
       }
       const authCheck = await verifyTeacherFromRequest(admin, req);
       if (!authCheck.isTeacher) {

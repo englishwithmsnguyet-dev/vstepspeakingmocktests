@@ -575,16 +575,22 @@ YÊU CẦU CHẤM CHI TIẾT & ĐỐI CHIẾU SÁT ĐỀ BÀI CHO PART ${partNum
      * Ở Part 1: nếu đề hỏi về chủ đề này (vd: *green tea*) nhưng thí sinh lại nói lạc sang chủ đề khác (vd: *coffee*), hoặc hỏi *When* nhưng trả lời *Where*, hỏi *Why* nhưng không đưa lý do thực tế, hoặc bỏ sót câu hỏi → PHẢI bắt lỗi lạc đề/sai trọng tâm ngay!
 2. Định hướng trình độ: ${levelGuidance}
 3. "pronunciation_fixes": chọn 3–6 TỪ KHÁC NHAU (tối đa 6 từ) mà thí sinh phát âm chưa chuẩn, đọc lệch sang từ khác (vd: "often" nghe thành "open", "helps" nghe thành "says", "drink it" nghe thành "drink kid"), sai trọng âm hoặc mất final sound gốc (mỗi từ chỉ 1 lần, kèm US IPA & mẹo đọc cụ thể; không liệt kê đuôi chia động từ -s/-es/-ed). Nếu phát âm thật sự chuẩn trả về [].
-4. "language_corrections" (CHẤM KỸ TỪNG CÂU & GẠCH LỖI LẠC ĐỀ / SAI DẠNG ĐỀ — TUYỆT ĐỐI KHÔNG SỬA SƠ SÀI):
-   - Rà soát LẦN LƯỢT từng câu từ đầu đến cuối "recognized_transcript" và liệt kê ĐẦY ĐỦ các lỗi rõ ràng (tối đa 12 mục; nếu bài có 6–10 lỗi thật sự thì PHẢI sửa đủ cả 6–10 lỗi, KHÔNG dừng sớm ở 2–3 lỗi!).
-   - BẮT BUỘC gạch đỏ và sửa tất cả các nhóm lỗi sau nếu xuất hiện trong bài:
+4. "language_corrections" (CHẤM KỸ LỖI NÓI THỰC SỰ — TUYỆT ĐỐI KHÔNG SỬA LỖI CHÍNH TẢ/DẤU CÂU KIỂU BÀI VIẾT):
+   - ĐÂY LÀ BÀI THI NÓI (SPEAKING), KHÔNG PHẢI BÀI VIẾT (WRITING)!
+   - **TUYỆT ĐỐI CẤM** đưa vào "language_corrections" những sửa đổi không phải lỗi nói:
+     * CẤM sửa dấu câu (thêm/bớt dấu chấm `.`, dấu phẩy `,`, viết hoa/thường do máy nhận diện giọng nói chép liền câu).
+     * CẤM sửa chữ số sang chữ viết (`Number 1/2/3` ↔ `Number one/two/three`, `5` ↔ `five`...).
+     * CẤM sửa thêm dấu thanh tiếng Việt cho tên món ăn/địa danh (`banh mi` ↔ `bánh mì`, `pho` ↔ `phở`, `bun cha` ↔ `bún chả`, `Da Lat` ↔ `Đà Lạt`...) — trong bài thi Nói tiếng Anh hoàn toàn KHÔNG chấm dấu tiếng Việt!
+     * CẤM sửa vặt / viết lại những câu vốn ĐÃ ĐÚNG NGỮ PHÁP và tự nhiên ở Level ${level} (ví dụ: `"It helps me improve my mood"` đã hoàn toàn chuẩn, CẤM xóa `"me"` thành `"It helps improve my mood"`!).
+     * Nếu bài nói của thí sinh đã khá chuẩn và chỉ có 1–3 lỗi thật sự (hoặc 0 lỗi), CHỈ liệt kê đúng các lỗi thật đó (hoặc trả về `[]`) — TUYỆT ĐỐI KHÔNG bịa thêm lỗi vặt/dấu câu cho đủ số lượng!
+   - Ngược lại, rà soát LẦN LƯỢT từ đầu đến cuối "recognized_transcript" và BẮT BUỘC gạch đỏ sửa ĐẦY ĐỦ (tối đa 12 mục) nếu xuất hiện các lỗi NÓI THỰC SỰ sau:
      * **Lỗi nói lạc chủ đề / sai từ khóa chính của đề:** nếu đề hỏi về một chủ đề cụ thể (vd: *green tea*) mà thí sinh nói lệch sang từ khóa/chủ đề khác (vd: *coffee*, *milk tea*), BẮT BUỘC gạch đỏ cụm từ lạc đề đó và sửa xanh về đúng chủ đề của đề (*green tea*), giải thích rõ *"Lạc đề: Đề bài hỏi về green tea, không phải coffee"*.
      * **Lỗi dùng nhầm từ khóa dạng đề / lệch đề do học vẹt khung:** nếu đề Part 3 hỏi *factors / reasons / causes / solutions / effects / drawbacks* mà thí sinh nói *"benefits"* hoặc *"advantages"* (vd: *"some benefits of applying for a job"*, *"One major benefit is the salary"*), BẮT BUỘC đưa nguyên cụm chứa *"benefit(s)/advantage(s)"* vào "language_corrections", sửa xanh thành đúng từ khóa đề (factors / reasons / ways...), gắn category "Từ vựng tự nhiên" và giải thích rõ *"Đề bài hỏi yếu tố cân nhắc (factors), không phải lợi ích (benefits)"*.
      * Lỗi lặp từ / đọc lệch nghĩa / nối âm sai làm sai từ (vd: "drink drink kid" / "drink kid" -> "drink it", "I open green tea" -> "I often drink green tea", "It says me" -> "It helps me").
-     * Lỗi cấu trúc câu & ngữ pháp: thiếu chủ ngữ/động từ, câu cụt ("After a busy day or feel tired" -> "after a busy day or when I feel tired"), sai trật tự từ ("I ever have been" -> "I have been"), thiếu/sai mạo từ a/an/the ("to crowded place" -> "to a crowded place", "the healthy lifestyle" -> "a healthy lifestyle"), sai chia to be hoặc sai thì rõ ràng ("When I were there, I feel" -> "When I was there, I felt").
-     * Lỗi Vietlish / diễn đạt không tự nhiên hoặc sai nghĩa ("it's happy with my mind" -> "it makes me feel happy" / "it puts me in a good mood").
-   - LƯU Ý: KHÔNG gạch lỗi đối với tên riêng món ăn/địa danh Việt Nam dùng hợp lý làm ví dụ (như "hu tieu muc", "banh canh", "pho", "bun bo", "banh mi", "Da Lat", "Vung Tau"...).
-   - "original" PHẢI trích NGUYÊN VĂN cụm 2–12 từ xuất hiện chính xác trong "recognized_transcript" (giữ đúng từng chữ cái để hệ thống gạch đỏ/xanh trực tiếp lên bản chép); "category" chỉ nhận đúng 1 trong 3 nhãn: "Vietlish", "Từ vựng tự nhiên", hoặc "Ngữ pháp".
+     * Lỗi cấu trúc câu & ngữ pháp rõ ràng: thiếu chủ ngữ/động từ, câu cụt ("After a busy day or feel tired" -> "after a busy day or when I feel tired"), sai trật tự từ ("I ever have been" -> "I have been"), thiếu/sai mạo từ a/an/the ("to crowded place" -> "to a crowded place", "the healthy lifestyle" -> "a healthy lifestyle"), sai chia to be hoặc sai thì rõ ràng ("When I were there, I feel" -> "When I was there, I felt").
+     * Lỗi Vietlish / diễn đạt không tự nhiên hoặc sai nghĩa ("it's happy with my mind" -> "it makes me feel happy" / "it puts me in a good mood", "spend time with some people" -> "spend time with them").
+   - LƯU Ý: KHÔNG gạch lỗi đối với tên riêng món ăn/địa danh Việt Nam dùng hợp lý làm ví dụ (như "hu tieu muc", "banh canh", "pho", "bun bo", "banh mi", "bun cha", "Da Lat", "Vung Tau"...).
+   - "original" PHẢI trích NGUYÊN VĂN cụm 2–12 từ xuất hiện chính xác trong "recognized_transcript" (chỉ khoanh ĐÚNG cụm có lỗi, KHÔNG gạch đỏ dài cả đoạn 20–30 từ nếu chỉ sai 1–2 từ ở cuối!); "category" chỉ nhận đúng 1 trong 3 nhãn: "Vietlish", "Từ vựng tự nhiên", hoặc "Ngữ pháp".
 5. "sentence_reviews" (MỔ XẺ CHI TIẾT TỪNG CÂU — BẮT BUỘC ĐẦY ĐỦ 100%, CẤM BỎ SÓT / NHẢY CÓC):
    - Tách toàn bộ bài nói trong "recognized_transcript" thành từng câu/ý nói hoàn chỉnh THEO ĐÚNG THỨ TỰ TUẦN TỰ từ câu đầu đến câu cuối cùng (tối đa 18 câu; KHÔNG ĐƯỢC bỏ sót hay nhảy cóc bất kỳ câu nào ở giữa như câu cuối Topic 1 hoặc câu đầu Topic 2, và TUYỆT ĐỐI KHÔNG cắt cụt nửa câu bỏ mất vế sau!).
    - Với MỖI CÂU, ghi rõ đủ 6 trường:
@@ -702,6 +708,85 @@ interface ReviewRow {
   updated_at?: string;
 }
 
+function normalizeSpokenComparable(text: string): string {
+  const digitMap: Record<string, string> = {
+    "0": "zero",
+    "1": "one",
+    "2": "two",
+    "3": "three",
+    "4": "four",
+    "5": "five",
+    "6": "six",
+    "7": "seven",
+    "8": "eight",
+    "9": "nine",
+    "10": "ten"
+  };
+  return String(text || "")
+    .normalize("NFD")
+    .replace(/[\u0300-\u036f]/g, "")
+    .replace(/đ/gi, "d")
+    .toLowerCase()
+    .replace(/\bi'm\b/g, "i am")
+    .replace(/\bit's\b/g, "it is")
+    .replace(/\bthat's\b/g, "that is")
+    .replace(/\bthere's\b/g, "there is")
+    .replace(/\bthey're\b/g, "they are")
+    .replace(/\bwe're\b/g, "we are")
+    .replace(/\byou're\b/g, "you are")
+    .replace(/\bdon't\b/g, "do not")
+    .replace(/\bdoesn't\b/g, "does not")
+    .replace(/\bdidn't\b/g, "did not")
+    .replace(/\bcan't\b/g, "cannot")
+    .replace(/\bwon't\b/g, "will not")
+    .replace(/\bisn't\b/g, "is not")
+    .replace(/\baren't\b/g, "are not")
+    .replace(/\bi've\b/g, "i have")
+    .replace(/\bi'd\b/g, "i would")
+    .replace(/\b(0|1|2|3|4|5|6|7|8|9|10)\b/g, m => digitMap[m] || m)
+    .replace(/[^a-z0-9\s]/g, " ")
+    .replace(/\s+/g, " ")
+    .trim();
+}
+
+function isNonSpokenOrCosmeticFix(original: string, corrected: string, explanationVi: string): boolean {
+  const normOrig = normalizeSpokenComparable(original);
+  const normCorr = normalizeSpokenComparable(corrected);
+  // 1. Nếu phát âm ra giống hệt nhau (chỉ khác dấu câu, viết hoa, chữ số "3" vs "three", dấu tiếng Việt "banh mi" vs "bánh mì", viết tắt) -> BỎ NGAY!
+  if (!normOrig || !normCorr || normOrig === normCorr) return true;
+
+  // 2. Nếu chỉ thêm đúng 1 chữ "and" vào danh sách liệt kê món ăn/tên riêng (hoặc đổi dấu tiếng Việt + thêm "and") -> BỎ!
+  const origTokens = normOrig.split(" ");
+  const corrTokens = normCorr.split(" ");
+  if (
+    corrTokens.length === origTokens.length + 1 &&
+    corrTokens.filter(t => t !== "and").join(" ") === origTokens.filter(t => t !== "and").join(" ") &&
+    /(?:such as|like|for example|banh mi|pho|bun)/i.test(normOrig)
+  ) {
+    return true;
+  }
+
+  // 3. Nếu chỉ xóa đại từ đúng ngữ pháp sau "help(s)" (vd: "helps me improve" -> "helps improve") -> BỎ!
+  if (
+    origTokens.length === corrTokens.length + 1 &&
+    normOrig.replace(/\b(helps?)\s+(me|us|you|them|people)\s+([a-z]+)/g, "$1 $3") === normCorr
+  ) {
+    return true;
+  }
+
+  // 4. Nếu lời giải thích chỉ nói về dấu câu / viết hoa / chính tả / số sang chữ / dấu tiếng Việt
+  if (
+    /(?:dấu chấm|dấu phẩy|dấu câu|viết hoa|chính tả|dấu tiếng việt|dấu thanh|viết bằng chữ|chữ số)/i.test(
+      explanationVi
+    ) &&
+    Math.abs(origTokens.length - corrTokens.length) <= 1
+  ) {
+    return true;
+  }
+
+  return false;
+}
+
 function normalizePartReview(raw: Record<string, unknown>, partNum: 1 | 2 | 3) {
   const rawScore = Number(raw?.internal_score);
   const hasValidScore =
@@ -740,6 +825,7 @@ function normalizePartReview(raw: Record<string, unknown>, partNum: 1 | 2 | 3) {
           if (!c.original || !c.corrected) return false;
           if (c.original.toLowerCase() === c.corrected.toLowerCase()) return false;
           if (isIgnoredVerbInflectionFix(c.original, c.corrected, c.category, c.explanation_vi)) return false;
+          if (isNonSpokenOrCosmeticFix(c.original, c.corrected, c.explanation_vi)) return false;
           const k = `${c.category.toLowerCase()}__${c.original.toLowerCase().replace(/[^a-z0-9\s']/g, "").trim()}`;
           if (seenLangKeys.has(k)) return false;
           seenLangKeys.add(k);
@@ -754,14 +840,28 @@ function normalizePartReview(raw: Record<string, unknown>, partNum: 1 | 2 | 3) {
 
   const sentenceReviews = Array.isArray(raw?.sentence_reviews)
     ? raw.sentence_reviews
-        .map((sr: Record<string, unknown>) => ({
-          section_label: stripNumericScores(String(sr?.section_label || "").trim()),
-          original_sentence: String(sr?.original_sentence || "").trim(),
-          pronunciation_note_vi: stripNumericScores(String(sr?.pronunciation_note_vi || "").trim()),
-          grammar_vocab_note_vi: stripNumericScores(String(sr?.grammar_vocab_note_vi || "").trim()),
-          improved_sentence: String(sr?.improved_sentence || "").trim(),
-          status: String(sr?.status || "").trim().toLowerCase() === "good" ? "good" : "needs_fix"
-        }))
+        .map((sr: Record<string, unknown>) => {
+          const origS = String(sr?.original_sentence || "").trim();
+          const impS = String(sr?.improved_sentence || "").trim();
+          const pronNote = stripNumericScores(String(sr?.pronunciation_note_vi || "").trim());
+          let gvNote = stripNumericScores(String(sr?.grammar_vocab_note_vi || "").trim());
+          let status = String(sr?.status || "").trim().toLowerCase() === "good" ? "good" : "needs_fix";
+          // Nếu câu sửa lại phát âm giống hệt câu gốc (chỉ sửa dấu câu / "3"->"three" / dấu tiếng Việt) -> không gắn lỗi viết!
+          if (origS && impS && isNonSpokenOrCosmeticFix(origS, impS, gvNote)) {
+            gvNote = "Ngữ pháp, từ vựng và ý đúng yêu cầu đề.";
+            if (/khá rõ|dễ nghe|tốt|ổn|không có lỗi/i.test(pronNote) || !pronNote) {
+              status = "good";
+            }
+          }
+          return {
+            section_label: stripNumericScores(String(sr?.section_label || "").trim()),
+            original_sentence: origS,
+            pronunciation_note_vi: pronNote,
+            grammar_vocab_note_vi: gvNote,
+            improved_sentence: impS,
+            status
+          };
+        })
         .filter(
           (sr: { original_sentence: string; improved_sentence: string }) =>
             sr.original_sentence || sr.improved_sentence

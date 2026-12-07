@@ -578,11 +578,11 @@ YÊU CẦU CHẤM CHI TIẾT & ĐỐI CHIẾU SÁT ĐỀ BÀI CHO PART ${partNum
 4. "language_corrections" (CHẤM KỸ LỖI NÓI THỰC SỰ — TUYỆT ĐỐI KHÔNG SỬA LỖI CHÍNH TẢ/DẤU CÂU KIỂU BÀI VIẾT):
    - ĐÂY LÀ BÀI THI NÓI (SPEAKING), KHÔNG PHẢI BÀI VIẾT (WRITING)!
    - **TUYỆT ĐỐI CẤM** đưa vào "language_corrections" những sửa đổi không phải lỗi nói:
-     * CẤM sửa dấu câu (thêm/bớt dấu chấm `.`, dấu phẩy `,`, viết hoa/thường do máy nhận diện giọng nói chép liền câu).
-     * CẤM sửa chữ số sang chữ viết (`Number 1/2/3` ↔ `Number one/two/three`, `5` ↔ `five`...).
-     * CẤM sửa thêm dấu thanh tiếng Việt cho tên món ăn/địa danh (`banh mi` ↔ `bánh mì`, `pho` ↔ `phở`, `bun cha` ↔ `bún chả`, `Da Lat` ↔ `Đà Lạt`...) — trong bài thi Nói tiếng Anh hoàn toàn KHÔNG chấm dấu tiếng Việt!
-     * CẤM sửa vặt / viết lại những câu vốn ĐÃ ĐÚNG NGỮ PHÁP và tự nhiên ở Level ${level} (ví dụ: `"It helps me improve my mood"` đã hoàn toàn chuẩn, CẤM xóa `"me"` thành `"It helps improve my mood"`!).
-     * Nếu bài nói của thí sinh đã khá chuẩn và chỉ có 1–3 lỗi thật sự (hoặc 0 lỗi), CHỈ liệt kê đúng các lỗi thật đó (hoặc trả về `[]`) — TUYỆT ĐỐI KHÔNG bịa thêm lỗi vặt/dấu câu cho đủ số lượng!
+     * CẤM sửa dấu câu (thêm/bớt dấu chấm ".", dấu phẩy ",", viết hoa/thường do máy nhận diện giọng nói chép liền câu).
+     * CẤM sửa chữ số sang chữ viết ("Number 1/2/3" <-> "Number one/two/three", "5" <-> "five"...).
+     * CẤM sửa thêm dấu thanh tiếng Việt cho tên món ăn/địa danh ("banh mi" <-> "bánh mì", "pho" <-> "phở", "bun cha" <-> "bún chả", "Da Lat" <-> "Đà Lạt"...) — trong bài thi Nói tiếng Anh hoàn toàn KHÔNG chấm dấu tiếng Việt!
+     * CẤM sửa vặt / viết lại những câu vốn ĐÃ ĐÚNG NGỮ PHÁP và tự nhiên ở Level ${level} (ví dụ: "It helps me improve my mood" đã hoàn toàn chuẩn, CẤM xóa "me" thành "It helps improve my mood"!).
+     * Nếu bài nói của thí sinh đã khá chuẩn và chỉ có 1–3 lỗi thật sự (hoặc 0 lỗi), CHỈ liệt kê đúng các lỗi thật đó (hoặc trả về []) — TUYỆT ĐỐI KHÔNG bịa thêm lỗi vặt/dấu câu cho đủ số lượng!
    - Ngược lại, rà soát LẦN LƯỢT từ đầu đến cuối "recognized_transcript" và BẮT BUỘC gạch đỏ sửa ĐẦY ĐỦ (tối đa 12 mục) nếu xuất hiện các lỗi NÓI THỰC SỰ sau:
      * **Lỗi nói lạc chủ đề / sai từ khóa chính của đề:** nếu đề hỏi về một chủ đề cụ thể (vd: *green tea*) mà thí sinh nói lệch sang từ khóa/chủ đề khác (vd: *coffee*, *milk tea*), BẮT BUỘC gạch đỏ cụm từ lạc đề đó và sửa xanh về đúng chủ đề của đề (*green tea*), giải thích rõ *"Lạc đề: Đề bài hỏi về green tea, không phải coffee"*.
      * **Lỗi dùng nhầm từ khóa dạng đề / lệch đề do học vẹt khung:** nếu đề Part 3 hỏi *factors / reasons / causes / solutions / effects / drawbacks* mà thí sinh nói *"benefits"* hoặc *"advantages"* (vd: *"some benefits of applying for a job"*, *"One major benefit is the salary"*), BẮT BUỘC đưa nguyên cụm chứa *"benefit(s)/advantage(s)"* vào "language_corrections", sửa xanh thành đúng từ khóa đề (factors / reasons / ways...), gắn category "Từ vựng tự nhiên" và giải thích rõ *"Đề bài hỏi yếu tố cân nhắc (factors), không phải lợi ích (benefits)"*.

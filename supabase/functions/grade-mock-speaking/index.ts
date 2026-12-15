@@ -481,32 +481,55 @@ function buildPartGradingPrompt(params: {
 
   let partLabel = "";
   let structureGuide = "";
+  let missNguyetOutline = "";
   let levelGuidance = "";
 
   if (partNum === 1) {
-    partLabel = "VSTEP Speaking Part 1 (Social Interaction — 2 chủ đề, thường 6 câu hỏi ngắn trong tối đa 3 phút)";
+    partLabel = "VSTEP Speaking Part 1 (Social Interaction — trả lời câu hỏi ngắn về 1 hoặc 2 chủ đề quen thuộc)";
     structureGuide =
-      "Mỗi câu hỏi nên trả lời trực tiếp, rõ ý trong 2–3 câu theo mạch A-R-E (Answer + Reason → Example → Feeling/Result), tránh trả lời cộc lốc hoặc bỏ sót câu hỏi trong 2 chủ đề.";
+      "Mỗi câu hỏi cần trả lời trực tiếp, rõ ý trong 2–3 câu, tránh trả lời cộc lốc 1–2 từ hoặc bỏ sót câu hỏi trong chủ đề.";
+    missNguyetOutline = `DÀN Ý & CÔNG THỨC NÓI PART 1 CHUẨN MISS NGUYỆT (ưu tiên bám theo khi gợi ý mở rộng ý và viết bài nói mẫu; vẫn chấm công bằng nếu thí sinh nói tự nhiên đúng đề):
+  - Dạng 1 · Yes/No questions (Do/Does/Did/Have/Is/Are/Can/Should/Will...): Chiến lược 2 bước — Bước 1 trả lời trực tiếp khớp trợ động từ ("Yes, I do / No, I don't / Yes, I am...") → Bước 2 giải thích lý do hoặc lợi ích cụ thể ("because it helps me...", kèm hoạt động/ví dụ đời thường).
+  - Dạng 2 · Choice questions ("Do you prefer A or B?" / "Which is more important, A or B?"): Ưu tiên Phương án 1 chọn 1 trong 2 ("I prefer A because it is more [tính từ] and helps me [lợi ích]"), hoặc Phương án 2 công nhận cả 2 ("It's hard to choose because both have their own strengths...").
+  - Dạng 3 · Wh-questions (What/Which/Who/Where/When/Why/How/How often/How much time...): Chiến lược 3 bước — Bước 1 trả lời thẳng trọng tâm câu hỏi → Bước 2 thêm thông tin phụ (who/where/when/how often — mức B1) → Bước 3 mở rộng lý do, lợi ích hoặc cảm nhận/ví dụ cụ thể (mức B2).`;
     levelGuidance =
       level === "B2"
-        ? `Mục tiêu Level B2 (Part 1): Trả lời trọn vẹn các câu hỏi trong 2 chủ đề tự nhiên, có từ nối văn nói (Honestly, Actually, I'd say, I tend to...), collocations tự nhiên và mệnh đề quan hệ (which/who/where). KHÔNG ép dùng từ C1/C2 học thuật cứng nhắc.`
-        : `Mục tiêu Level B1 (Part 1): Chỉ cần trả lời rõ ý các câu hỏi bằng tiếng Anh giao tiếp đời thường, đúng ngữ pháp cơ bản, phát âm dễ nghe. KHÔNG ép dùng từ vựng phức tạp mức B2/C1.`;
+        ? `Mục tiêu Level B2 (Part 1): Trả lời trọn vẹn các câu hỏi tự nhiên đủ 3 bước (trả lời thẳng + thêm chi tiết + mở rộng lợi ích/ví dụ), có từ nối văn nói (Honestly, Actually, I'd say, I tend to...), collocations tự nhiên và mệnh đề quan hệ (which/who/where). KHÔNG ép dùng từ C1/C2 học thuật cứng nhắc.`
+        : `Mục tiêu Level B1 (Part 1): Trả lời rõ ý từng câu hỏi đủ 2 bước cơ bản (trả lời thẳng + thêm lý do/thông tin ngắn gọn) bằng tiếng Anh giao tiếp đời thường, đúng ngữ pháp cơ bản, phát âm dễ nghe. KHÔNG ép dùng từ vựng phức tạp mức B2/C1.`;
   } else if (partNum === 2) {
     partLabel = "VSTEP Speaking Part 2 (Solution Discussion — chọn 1 trong 3 lựa chọn, tối đa 3 phút nói)";
     structureGuide =
-      "Bố cục 3 phần: Mở bài (dẫn nhập tình huống & chọn 1 phương án) → Thân bài (nêu 2 lý do chọn có ví dụ + giải thích tại sao KHÔNG chọn 2 phương án còn lại) → Kết bài (khẳng định lại lựa chọn).";
+      "Bố cục 3 phần theo công thức 'Chọn 1 + Khen 2 + Loại 2': Mở bài (giới thiệu tình huống & chọn 1 phương án) → Thân bài (nêu 2 lý do chọn có mở rộng + nêu lý do không chọn 2 phương án còn lại) → Kết bài (khẳng định lại lựa chọn tối ưu).";
+    missNguyetOutline = `DÀN Ý & KHUNG CÂU PART 2 CHUẨN MISS NGUYỆT (ưu tiên bám theo khi nhận xét bố cục, gợi ý mở rộng và viết bài nói mẫu; vẫn chấm công bằng nếu thí sinh diễn đạt tự nhiên khác nhưng đủ ý):
+  - Bước 1 · Mở bài (chọn đúng đại từ theo đề: I/me/my, We/us/our, He/him/his, She/her/her, They/them/their):
+    + Chọn cho bản thân/nhóm mình: "Well, if I/we had to choose [tình huống], I/we would go for [lựa chọn]."
+    + Đề xuất cho người khác: "Well, if I had to suggest [tình huống] for [him/her/them], I would recommend [lựa chọn]."
+  - Bước 2 · Thân bài (Khen 2 lý do + Loại 2 phương án còn lại):
+    + "First of all, [lý do chọn 1] + giải thích/mở rộng."
+    + "Secondly, [lý do chọn 2] + giải thích/mở rộng."
+    + "[I/We] wouldn't choose/recommend [phương án loại 1] because [lý do loại 1]."
+    + "As for [phương án loại 2], it's less suitable because [lý do loại 2]."
+  - Bước 3 · Kết bài: "In short, I believe [lựa chọn] is the best choice for [đối tượng] in this situation."
+  - Kiểm tra kỹ ĐẠI TỪ NHÂN XƯNG (đề hỏi "You and your family" -> dùng we/us/our; đề hỏi khuyên bạn nam/nữ -> he/she). Nếu thí sinh dùng sai đại từ cho nhân vật trong tình huống, hãy chỉ ra rõ trong phần sửa câu!`;
     levelGuidance =
       level === "B2"
-        ? `Mục tiêu Level B2 (Part 2): Trình bày mạch lạc đủ 3 phần (~170–220 từ), lập luận thuyết phục cả lý do chọn lẫn phản biện 2 lựa chọn còn lại, dùng collocations tự nhiên.`
-        : `Mục tiêu Level B1 (Part 2): Trình bày đủ 3 phần (~120–165 từ) với 2 lý do chọn dễ hiểu và lý do bỏ 2 phương án còn lại. Nếu diễn đạt đơn giản nhưng rõ ý, đúng bố cục thì khen ngợi và giữ nguyên ý.`;
+        ? `Mục tiêu Level B2 (Part 2): Trình bày mạch lạc đủ 3 bước Chọn 1 + Khen 2 + Loại 2 (~170–220 từ), lập luận sâu gắn sát nhân vật/hoàn cảnh tình huống, dùng collocations tự nhiên và chuẩn đại từ.`
+        : `Mục tiêu Level B1 (Part 2): Trình bày đủ 3 bước Chọn 1 + Khen 2 + Loại 2 (~120–165 từ) với 2 lý do chọn dễ hiểu và lý do bỏ 2 phương án còn lại, dùng đúng đại từ. Nếu diễn đạt đơn giản nhưng rõ ý, đúng khung thì khen ngợi và giữ nguyên ý.`;
   } else {
     partLabel = "VSTEP Speaking Part 3 (Topic Development — phát triển chủ đề theo sơ đồ 3 ý gợi ý + trả lời câu hỏi mở rộng, tối đa 4 phút nói)";
     structureGuide =
-      "Bố cục chuẩn Part 3: Mở bài (giới thiệu chủ đề & quan điểm) → Thân bài (triển khai đủ 3 ý gợi ý trên sơ đồ có giải thích/ví dụ) → Kết bài → Trả lời câu hỏi mở rộng (Follow-up questions). LƯU Ý QUAN TRỌNG: Nhánh [your own idea] KHÔNG BẮT BUỘC phải có — nếu thí sinh chỉ nói đủ 3 ý gợi ý trên sơ đồ mà không thêm ý riêng thì vẫn đạt tối đa điểm bố cục, TUYỆT ĐỐI KHÔNG trừ điểm hay đánh dấu 'Bỏ sót ý riêng'.";
+      "Bố cục chuẩn Part 3: Mở bài (giới thiệu đúng dạng đề & chủ đề) → Thân bài (triển khai đủ 3 ý gợi ý trên sơ đồ có giải thích/ví dụ) → Kết bài → Chuyển ý & trả lời câu hỏi mở rộng (Follow-up questions). LƯU Ý QUAN TRỌNG: Nhánh [your own idea] KHÔNG BẮT BUỘC phải có — nếu thí sinh chỉ nói đủ 3 ý gợi ý trên sơ đồ mà không thêm ý riêng thì vẫn đạt tối đa điểm bố cục, TUYỆT ĐỐI KHÔNG trừ điểm hay đánh dấu 'Bỏ sót ý riêng'.";
+    missNguyetOutline = `DÀN Ý & KHUNG CÂU PART 3 CHUẨN MISS NGUYỆT (ưu tiên bám theo khi nhận xét bố cục, gợi ý mở rộng và viết bài nói mẫu; vẫn chấm công bằng nếu thí sinh diễn đạt tự nhiên khác nhưng đủ 3 nhánh & đúng dạng đề):
+  - 6 nhóm dạng đề chuẩn cần khớp đúng từ khóa: (1) Lợi ích (benefits/advantages), (2) Bất lợi (drawbacks/disadvantages), (3) Lý do/Nguyên nhân (reasons/causes), (4) Cách thức/Phương pháp (ways/solutions), (5) Đặc điểm/Phẩm chất (qualities/characteristics), (6) Yếu tố cần cân nhắc (factors).
+  - QUY TẮC ĐẠI TỪ ĐẶC TRƯNG PART 3 CỦA MISS NGUYỆT: Part 3 trình bày vấn đề/xu hướng xã hội chung nên khi triển khai 3 nhánh sơ đồ, KHÔNG dùng ngôi thứ nhất (I, we, my, our); dùng chủ ngữ khách quan (people, students, individuals, workers, citizens...) và đại từ they/them/their. Nếu học viên dùng "I/we" cho luận điểm xã hội chung, hãy nhắc nhẹ trong nhận xét bố cục và chỉnh sang ngôi khách quan trong câu sửa/bài mẫu.
+  - Bước 1 · Mở bài: "There are some [benefits/drawbacks/reasons/ways/qualities/factors] of [chủ đề]."
+  - Bước 2 · Thân bài (3 nhánh sơ đồ, mỗi nhánh kèm giải thích/ví dụ): "One major [dạng đề] is that... Another is that... One more is that..."
+  - Bước 3 · Kết bài: "In short, [chủ đề] has several clear [dạng đề]."
+  - Chuyển sang Follow-up: "Now, I will answer some follow-up questions. Number 1: [trả lời thẳng vào câu hỏi, không cần đọc lại nguyên văn câu hỏi]..." (trả lời ít nhất 1 trong 3 câu).`;
     levelGuidance =
       level === "B2"
-        ? `Mục tiêu Level B2 (Part 3): Phát triển đầy đủ 3 nhánh gợi ý trên sơ đồ (~200–280 từ) với dẫn chứng thuyết phục, chuyển ý tự nhiên và trả lời rõ các câu hỏi mở rộng (ý riêng [your own idea] chỉ là phần cộng điểm khuyến khích nếu có, không bắt buộc).`
-        : `Mục tiêu Level B1 (Part 3): Triển khai được 3 ý gợi ý chính trên sơ đồ (mỗi ý 1–2 câu giải thích/ví dụ đơn giản) và kết luận rõ ràng (~140–190 từ). Không bắt buộc thêm ý riêng ngoài sơ đồ và không ép từ vựng hàn lâm C1.`;
+        ? `Mục tiêu Level B2 (Part 3): Phát triển đầy đủ 3 nhánh gợi ý trên sơ đồ (~200–280 từ) theo ngôi khách quan (tránh I/we), có dẫn chứng thuyết phục, chuyển ý tự nhiên và trả lời rõ các câu hỏi mở rộng (ý riêng [your own idea] chỉ là phần cộng điểm khuyến khích nếu có, không bắt buộc).`
+        : `Mục tiêu Level B1 (Part 3): Triển khai được 3 ý gợi ý chính trên sơ đồ theo đúng dạng đề và ngôi khách quan (mỗi ý 1–2 câu giải thích/ví dụ đơn giản) và kết luận rõ ràng (~140–190 từ). Không bắt buộc thêm ý riêng ngoài sơ đồ và không ép từ vựng hàn lâm C1.`;
   }
 
   return `Bạn là giám khảo và giáo viên luyện thi VSTEP Speaking tận tâm, giàu kinh nghiệm dạy học viên Việt Nam.
@@ -568,6 +591,7 @@ QUY TẮC ĐẶC BIỆT BẮT BUỘC PHẢI TUÂN THỦ:
 
 YÊU CẦU CHẤM CHI TIẾT & ĐỐI CHIẾU SÁT ĐỀ BÀI CHO PART ${partNum}:
 1. Đối chiếu Bố cục, Dạng đề & Mức độ giải quyết tình huống / câu hỏi: ${structureGuide}
+   ${missNguyetOutline}
    - QUAN TRỌNG — CHẤM BÁM SÁT ĐỀ & BẮT LỖI KHÔNG GIẢI QUYẾT TÌNH HUỐNG / LẠC ĐỀ / HỌC VẸT KHUNG:
      * Đối chiếu thật chặt từng chi tiết, đối tượng, hoàn cảnh và từ khóa dạng đề trong phần "Đề bài / Câu hỏi của phần này" với bài nói thực tế của thí sinh.
      * Ở Part 2 (Solution Discussion): KHÔNG BAO GIỜ khen "đúng đề" chỉ vì thí sinh nhắc tên phương án! Phải kiểm tra xem thí sinh có thực sự **giải quyết tình huống đề cho** hay không (chọn 1 trong 3 phương án + đưa lý do logic gắn đúng nhân vật/hoàn cảnh/mục tiêu đề bài + phản biện 2 phương án còn lại). Nếu thí sinh chỉ nói lý do vô nghĩa/sáo rỗng (như "because it's the first one"), chọn ngoài 3 phương án, hoặc nói lan man không giải quyết được vấn đề trong tình huống → PHẢI chỉ rõ là **chưa giải quyết được tình huống đề bài** và chấm mạnh tay ở mức Chưa đạt B1 (≤ 3.50, hoặc ≤ 2.50 nếu lạc hoàn toàn)!
@@ -608,8 +632,8 @@ YÊU CẦU CHẤM CHI TIẾT & ĐỐI CHIẾU SÁT ĐỀ BÀI CHO PART ${partNum
      * Nếu Part 2: liệt kê đủ 4 mục kiểm tra khắt khe: (1) Chọn rõ đúng 1 trong 3 phương án đề cho; (2) Nêu lý do cụ thể, hợp lý để giải quyết tình huống đề bài (CHỈ gắn "covered" khi có lập luận hợp lý gắn bối cảnh đề; nếu lý do sáo rỗng/vô nghĩa kiểu "because it's the first one" hoặc không giải quyết tình huống → BẮT BUỘC gắn "mismatch"!); (3) Phản biện & nêu lý do loại 2 phương án còn lại; (4) Đúng nhân vật, hoàn cảnh & mục tiêu tình huống trong đề.
      * Nếu Part 3: liệt kê ĐÚNG 5 mục: (1) Đúng dạng đề (vd hỏi factors/reasons/ways hay benefits); (2), (3), (4) TÁCH RIÊNG 3 nhánh gợi ý chính trên sơ đồ thành 3 mục riêng (KHÔNG gộp 3 nhánh thành 1 mục; nếu chỉ đọc tên nhánh mà không giải thích thì gắn "mismatch"); (5) GỘP CHUNG "Các câu Follow-up" thành 1 mục duy nhất (KHÔNG tách thành 3 mục Follow-up riêng gây trừ điểm oan! Nếu thí sinh đã trình bày tốt 3 nhánh sơ đồ + ít nhất 1 câu Follow-up thì bài VẪN ĐẠT B1 4.5–5.5, chỉ chưa lên Đạt B2 nếu còn bỏ sót câu Follow-up). KHÔNG tạo mục kiểm tra "Ý riêng (Your own idea)" và KHÔNG đánh dấu thiếu ý riêng vì nhánh này không bắt buộc!
    - Mỗi mục trả về: "item_vi" (tên ngắn gọn yêu cầu đề), "status" (chỉ nhận "covered" = Đúng đề & giải quyết được yêu cầu, "mismatch" = Lạc chủ đề / Lệch dạng đề / Không giải quyết được tình huống / Lý do sáo rỗng vô nghĩa, hoặc "missing" = Bỏ sót), "note_vi" (nhận xét thẳng thắn ngắn gọn 1 câu).
-7. "idea_expansions": tối đa 4 mục chỉ rõ chỗ ý tưởng còn "cụt" hoặc câu hỏi/nhánh sơ đồ chính bị thí sinh bỏ sót (KHÔNG yêu cầu hay nhắc thiếu "Ý riêng [your own idea]" ở Part 3), kèm 1–2 câu tiếng Anh mẫu chuẩn Level ${level} và nghĩa tiếng Việt.
-8. "natural_spoken_version": viết lại 1 bài nói mẫu hoàn chỉnh, ĐÚNG CHỦ ĐỀ VÀ ĐÚNG DẠNG ĐỀ BÀI (đúng *green tea*, đúng *factors/reasons/ways/benefits* như đề yêu cầu — KHÔNG hùa theo phần nói lạc đề), tự nhiên ở chuẩn Level ${level} dựa trên các ý phù hợp của thí sinh.
+7. "idea_expansions": tối đa 4 mục chỉ rõ chỗ ý tưởng còn "cụt" hoặc câu hỏi/nhánh sơ đồ chính bị thí sinh bỏ sót (KHÔNG yêu cầu hay nhắc thiếu "Ý riêng [your own idea]" ở Part 3), kèm 1–2 câu tiếng Anh mẫu chuẩn Level ${level} bám sát Dàn ý & mẫu câu Miss Nguyệt ở trên và nghĩa tiếng Việt.
+8. "natural_spoken_version": viết lại 1 bài nói mẫu hoàn chỉnh, ĐÚNG CHỦ ĐỀ, ĐÚNG DẠNG ĐỀ BÀI và BÁM SÁT DÀN Ý / KHUNG CÂU MISS NGUYỆT (Part 1 trả lời đủ bước theo dạng Yes/No – Choice – Wh-; Part 2 đúng khung Chọn 1 + Khen 2 + Loại 2 & chuẩn đại từ; Part 3 đúng khung 6 dạng đề & dùng ngôi khách quan tránh I/we — KHÔNG hùa theo phần nói lạc đề), tự nhiên ở chuẩn Level ${level} dựa trên các ý phù hợp của thí sinh.
 9. Nếu file ghi âm im lặng / chỉ có tiếng ồn / không có tiếng Anh: đặt "internal_score": 0, "estimated_band": "Chưa đạt B1", nhắc nhẹ thí sinh kiểm tra micro và gợi ý cách trả lời.
 
 TRẢ VỀ DUY NHẤT MỘT JSON HỢP LỆ (không bọc markdown):
